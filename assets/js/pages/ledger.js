@@ -12,6 +12,7 @@ function renderLedger() {
         <input type="checkbox" id="onlyDue" ${ledgerFilter.onlyDue?'checked':''}/> 🔴 Only customers with dues
       </label>
       <button class="btn btn-secondary" id="exportLedger">📥 Export CSV</button>
+      <button class="btn btn-primary" id="printLedger" title="Thermal receipt ya A4 statement print karein">🖨️ Print Ledger</button>
     </div>
 
     <div id="ledgerSummary"></div>
@@ -39,6 +40,13 @@ function renderLedger() {
   $('#ledSearch').oninput = e => { ledgerFilter.search = e.target.value; renderLedgerBody(); };
   $('#onlyDue').onchange = e => { ledgerFilter.onlyDue = e.target.checked; renderLedgerBody(); };
   $('#exportLedger').onclick = exportLedgerCSV;
+  $('#printLedger').onclick = () => {
+    if (typeof LedgerPrint === 'undefined') { toast('Print module load nahi hua — page refresh karein', 'error'); return; }
+    LedgerPrint.openOptions({
+      title: 'PAYMENT LEDGER',
+      note: 'Shop ledger — ' + (ledgerFilter.onlyDue ? 'sirf baqi (due) invoices' : 'sab invoices')
+    });
+  };
   renderLedgerBody();
 }
 
@@ -128,11 +136,18 @@ function renderLedgerBody() {
 }
 
 /* ===== Detailed ledger for one customer ===== */
-function openCustomerLedger(custId) {
+/* Customer ledger ke andar ka filter (modal band karne par reset) */
+let custLedgerFilter = { from: '', to: '', which: 'all' };
+
+function openCustomerLedger(custId, keepFilter) {
   const c = DB.get('customers', custId);
-  const orders = DB.all('orders')
-    .filter(o => o.customerId === custId)
-    .sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
+  if (!keepFilter) custLedgerFilter = { from: '', to: '', which: 'all' };
+  const allOrders = DB.all('orders').filter(o => o.customerId === custId);
+  const orders = (typeof LedgerPrint !== 'undefined')
+    ? LedgerPrint.filterOrders(allOrders, custLedgerFilter)
+    : allOrders.slice().sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
+  const filteredCount = orders.length;
+  const allCount = allOrders.length;
 
   let runningBalance = 0;
   const rows = orders.map(o => {
@@ -143,7 +158,7 @@ function openCustomerLedger(custId) {
     return `<tr>
       <td>${fmtDateShort(o.createdAt)}</td>
       <td><b>${escapeHtml(invNo)}</b></td>
-      <td>${o.items.length} items / ${o.items.reduce((s,i)=>s+(i.qty||0),0)} pcs</td>
+      <td>${o.items.length} items / ${(typeof orderPcs==='function')?orderPcs(o):o.items.reduce((s,i)=>s+(i.qty||0),0)} pcs</td>
       <td><span class="badge ${o.status}">${o.status}</span></td>
       <td style="text-align:right;color:var(--danger);">${fmtMoney(debit)}</td>
       <td style="text-align:right;color:var(--success);">${fmtMoney(credit)}</td>
@@ -167,9 +182,40 @@ function openCustomerLedger(custId) {
           ${c.address?`<div>🏠 ${escapeHtml(c.address)}</div>`:''}
         </div>
       </div>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary" id="btnPrintLedgerCust" style="padding:6px 12px;font-size:13px;font-weight:bold;">🖨️ Print Ledger</button>
         ${totalDue > 0 ? `<button class="btn btn-warning" id="btnConsolidated" style="padding:6px 12px;font-size:13px;font-weight:bold;">🧾 Print Consolidated Bill</button>` : ''}
         ${c.isB2B ? `<button class="btn btn-primary" id="btnGenB2B" style="padding:6px 12px;font-size:13px;font-weight:bold;">📄 Generate Monthly Statement</button>` : ''}
+      </div>
+    </div>
+
+    <!-- Date range + sirf unpaid / sab invoices -->
+    <div class="card" style="padding:10px 12px;margin-bottom:12px;background:var(--surface-alt);">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+        <div class="field" style="margin:0;flex:1 1 130px;min-width:120px;">
+          <label style="font-size:11px;font-weight:700;">From date</label>
+          <input type="date" id="clFrom" value="${custLedgerFilter.from||''}" style="padding:8px 10px;"/>
+        </div>
+        <div class="field" style="margin:0;flex:1 1 130px;min-width:120px;">
+          <label style="font-size:11px;font-weight:700;">To date</label>
+          <input type="date" id="clTo" value="${custLedgerFilter.to||''}" style="padding:8px 10px;"/>
+        </div>
+        <div class="field" style="margin:0;flex:1 1 170px;min-width:150px;">
+          <label style="font-size:11px;font-weight:700;">Kaunsi invoices?</label>
+          <select id="clWhich" style="padding:8px 10px;">
+            <option value="all" ${custLedgerFilter.which==='all'?'selected':''}>Sab (paid + unpaid)</option>
+            <option value="unpaid" ${custLedgerFilter.which==='unpaid'?'selected':''}>🔴 Sirf unpaid</option>
+            <option value="paid" ${custLedgerFilter.which==='paid'?'selected':''}>✅ Sirf paid</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;flex:0 0 auto;">
+          <button class="btn btn-secondary btn-sm" id="clToday" type="button">Today</button>
+          <button class="btn btn-secondary btn-sm" id="clMonth" type="button">This month</button>
+          <button class="btn btn-secondary btn-sm" id="clAll" type="button">Clear</button>
+        </div>
+      </div>
+      <div style="font-size:11.5px;color:var(--text-soft);margin-top:8px;">
+        Showing <b>${filteredCount}</b> of ${allCount} invoices${(custLedgerFilter.from||custLedgerFilter.to) ? ' • ' + (custLedgerFilter.from||'start') + ' → ' + (custLedgerFilter.to||'today') : ''}
       </div>
     </div>
 
@@ -196,7 +242,71 @@ function openCustomerLedger(custId) {
       ${c.phone ? `<button class="btn btn-secondary" onclick="closeModal();sendDueReminder('${custId}')">📱 WhatsApp Reminder</button>` : ''}
       <button class="btn btn-ghost" onclick="closeModal()">Close</button>
     </div>
-  `, { large: true });
+  `, { large: true, onOpen(m) {
+    /* filter change par modal dobara render (state yaad rehti hai) */
+    const applyFilter = () => {
+      custLedgerFilter = {
+        from: (m.querySelector('#clFrom') || {}).value || '',
+        to: (m.querySelector('#clTo') || {}).value || '',
+        which: (m.querySelector('#clWhich') || {}).value || 'all'
+      };
+      openCustomerLedger(custId, true);
+    };
+    ['#clFrom', '#clTo', '#clWhich'].forEach(sel => {
+      const el = m.querySelector(sel);
+      if (el) el.onchange = applyFilter;
+    });
+    const setRange = (from, to) => {
+      custLedgerFilter = Object.assign({}, custLedgerFilter, { from, to });
+      openCustomerLedger(custId, true);
+    };
+    const t = new Date().toISOString().slice(0, 10);
+    const todayBtn = m.querySelector('#clToday');
+    if (todayBtn) todayBtn.onclick = () => setRange(t, t);
+    const monthBtn = m.querySelector('#clMonth');
+    if (monthBtn) monthBtn.onclick = () => setRange(t.slice(0, 8) + '01', t);
+    const clearBtn = m.querySelector('#clAll');
+    if (clearBtn) clearBtn.onclick = () => setRange('', '');
+
+    /* purane do buttons jo pehle bekaar pade thay — ab kaam karte hain */
+    const cons = m.querySelector('#btnConsolidated');
+    if (cons) cons.onclick = () => {
+      if (typeof LedgerPrint === 'undefined') { toast('Print module load nahi hua', 'error'); return; }
+      const list = LedgerPrint.filterOrders(allOrders, { which: 'unpaid' });
+      LedgerPrint.print({
+        orders: list, customer: c, settings: DB.settings(), which: 'unpaid',
+        paper: (DB.settings().invoicePaper === '58') ? '58' : '80',
+        title: 'CONSOLIDATED BILL',
+        note: 'Baqi (unpaid) invoices — ' + list.length
+      });
+    };
+    const b2b = m.querySelector('#btnGenB2B');
+    if (b2b) b2b.onclick = () => {
+      if (typeof LedgerPrint === 'undefined') { toast('Print module load nahi hua', 'error'); return; }
+      const t = new Date().toISOString().slice(0, 10);
+      const list = LedgerPrint.filterOrders(allOrders, { from: t.slice(0, 8) + '01', to: t, which: 'all' });
+      LedgerPrint.print({
+        orders: list, customer: c, settings: DB.settings(), which: 'all',
+        from: t.slice(0, 8) + '01', to: t, paper: 'a4',
+        title: 'MONTHLY STATEMENT',
+        note: 'Monthly statement — ' + t.slice(0, 7)
+      });
+    };
+
+    /* print — current filter ke saath options modal */
+    const pl = m.querySelector('#btnPrintLedgerCust');
+    if (pl) pl.onclick = () => {
+      if (typeof LedgerPrint === 'undefined') { toast('Print module load nahi hua — refresh karein', 'error'); return; }
+      LedgerPrint.openOptions({
+        customerId: custId,
+        customerName: c.name,
+        from: custLedgerFilter.from,
+        to: custLedgerFilter.to,
+        which: custLedgerFilter.which,
+        title: 'CUSTOMER LEDGER'
+      });
+    };
+  }});
 }
 
 /* ===== Collect payment — applies to oldest dues first ===== */

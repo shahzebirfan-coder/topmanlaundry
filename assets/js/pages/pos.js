@@ -25,6 +25,7 @@ function renderPOS() {
       <div class="pos-cart">
         <div class="cart-header">
           <h3>🛒 ${t('pos.currentSale')}</h3>
+          <span class="cart-pill" id="cartPill">0 · ${fmtMoney(0)}</span>
           <button class="btn btn-ghost btn-sm" id="clearCart">${t('pos.clear')}</button>
         </div>
         <div class="cart-customer">
@@ -48,17 +49,23 @@ function renderPOS() {
   $('#clearCart').onclick = () => { posState.cart = []; posState.discountValue = 0; posState.pickupDeliveryCharges = 0; renderCart(); };
   $('#chooseCustBtn').onclick = openCustomerPicker;
 
-  // Mobile: tap cart header to collapse/expand
+  // Mobile: tap cart header to open/close the bottom sheet.
+  // Default (mobile) = CLOSED — CSS handles it, so a page re-render bhi
+  // isay wapas khol nahi deta. Desktop par yeh class be-asr hai.
   const cartEl = document.querySelector('.pos-cart');
   const cartHdr = document.querySelector('.cart-header');
   if (cartHdr && cartEl) {
+    cartEl.classList.remove('collapsed');   /* purani class — ab use nahi hoti */
     cartHdr.addEventListener('click', (e) => {
-      // Don't collapse if user clicked the Clear button
-      if (e.target.closest('button')) return;
-      if (window.innerWidth <= 768) cartEl.classList.toggle('collapsed');
+      if (e.target.closest('#clearCart')) return;      /* Clear button */
+      if (window.innerWidth <= 860) {
+        cartEl.classList.toggle('cart-open');
+        /* jab khule to header ko upar scroll kar dein */
+        if (cartEl.classList.contains('cart-open')) {
+          try { cartEl.scrollTop = 0; } catch (err) {}
+        }
+      }
     });
-    // Start collapsed on mobile
-    if (window.innerWidth <= 768) cartEl.classList.add('collapsed');
   }
   $('#addProductQuick').onclick = openQuickAdd;
   $('#posQuickPay').onclick = () => openQuickPay();
@@ -226,7 +233,7 @@ function renderCart() {
 
   if (!items.length) {
     $('#cartItems').innerHTML = `<div class="cart-empty"><div class="emoji">🛒</div><div>Cart is empty<br><small>Tap a product to add it</small></div></div>`;
-    $('#cartSummary').innerHTML = `<button class="btn btn-primary btn-block btn-lg" disabled>${t('pos.bookOrderArrow')}</button>`;
+  $('#cartSummary').innerHTML = `<button class="btn btn-primary btn-block btn-lg" disabled>${t('pos.bookOrderArrow')}</button>`;
     _restoreFocus();
     return;
   }
@@ -291,6 +298,13 @@ function renderCart() {
   });
 
   const tot = calcCartTotals();
+  /* Mobile cart pill: items + total — cart band ho tab bhi nazar aata hai */
+  const pillEl = $('#cartPill');
+  if (pillEl) {
+    const nQty = posState.cart.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+    const nLines = posState.cart.length;
+    pillEl.textContent = nLines ? `${nQty} item${nQty === 1 ? '' : 's'} · ${fmtMoney(tot.total)}` : `0 · ${fmtMoney(0)}`;
+  }
 
   const cartPieces = posState.cart.reduce((s,i) => s + i.qty * ((typeof itemPcs === 'function') ? itemPcs(i) : 1), 0);
   $('#cartSummary').innerHTML = `

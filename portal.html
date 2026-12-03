@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Laundry POS — Order Tracker</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/style.css?v=20261104.18" />
-  <link rel="stylesheet" href="assets/css/responsive.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css?v=20261104.28" />
   <link rel="stylesheet" href="assets/css/holiday-themes.css?v=20261104.15" />
   <link rel="icon" href="assets/img/logo.jpeg" />
   <meta name="theme-color" content="#4f7cff"/>
@@ -741,6 +741,98 @@
       .portal-modal { padding: 20px; border-radius: 18px; }
       .portal-modal .form-row { grid-template-columns: 1fr; }
     }
+
+    /* ============================================================
+       MOBILE POLISH (v2) — phone par "system jaisa" feel
+       Safe areas, tap targets, no sideways scroll, readable cards
+       ============================================================ */
+    html { -webkit-text-size-adjust: 100%; }
+    body { overflow-x: hidden; }
+    .portal-wrap { padding: 14px 12px calc(36px + env(safe-area-inset-bottom)); }
+    .portal-container { max-width: 100%; }
+
+    @media (max-width: 640px) {
+      /* header */
+      .portal-header h1 { font-size: 22px; }
+      .portal-header p { font-size: 12.5px; padding: 0 6px; }
+      .portal-header img { max-width: 96px; max-height: 74px; }
+      .portal-topbar { gap: 8px; }
+      .lang-btn, .shop-info-btn { font-size: 12px; padding: 8px 12px; }
+
+      /* quick actions: 2 per row, bade tap targets */
+      .quick-actions { grid-template-columns: 1fr 1fr !important; gap: 10px !important; }
+      .quick-action { padding: 14px 8px !important; font-size: 12.5px !important; }
+      .quick-action .qa-icon { font-size: 22px !important; }
+
+      /* search card */
+      .portal-card { padding: 14px !important; border-radius: 16px !important; }
+      .search-btn, #searchBtn { width: 100%; font-size: 15px; padding: 13px 16px; }
+      #searchInp { font-size: 16px !important; padding: 14px 16px !important; }
+
+      /* summary cards: 2 per row compact */
+      .summary-cards { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+      .summary-cards .card-num { padding: 10px 8px !important; }
+      .summary-cards .card-num .l { font-size: 9.5px !important; }
+      .summary-cards .card-num .v { font-size: 19px !important; margin-top: 2px !important; }
+      .welcome { font-size: 16px !important; }
+      .pay-due-banner { font-size: 13px; padding: 12px; }
+
+      /* order card */
+      .tracker { padding: 14px !important; border-radius: 16px !important; }
+      .tracker-header {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 6px;
+      }
+      .tracker-header > div:last-child { text-align: left !important; width: 100%; }
+      .tracker-header > div:last-child > div:first-child { display: none; }
+      .tracker-inv { font-size: 15px !important; }
+      .tracker-date { font-size: 11.5px !important; }
+      .ready-banner { font-size: 12.5px !important; padding: 8px !important; }
+
+      /* timeline: bade dots, chhote labels */
+      .timeline { gap: 0 !important; }
+      .step { min-width: 0 !important; flex: 1 1 0; }
+      .step .dot { width: 34px !important; height: 34px !important; font-size: 14px !important; margin: 0 auto; }
+      .step .label { font-size: 8.5px !important; line-height: 1.2; }
+      .connector { min-width: 4px !important; }
+
+      /* info cards: 2 per row */
+      .tracker-info { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+      .info-card { padding: 10px 8px !important; border-radius: 12px !important; }
+      .info-card .lbl { font-size: 9px !important; }
+      .info-card .val { font-size: 14px !important; margin-top: 3px !important; }
+
+      /* items table: swipe */
+      .items-section table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .items-section td { font-size: 12.5px !important; white-space: nowrap; }
+      .items-section summary { font-size: 13px !important; padding: 10px 0; }
+
+      /* action buttons: 2 per row, tap-friendly */
+      .order-actions { gap: 8px !important; }
+      .order-actions button { flex: 1 1 calc(50% - 4px) !important; min-width: 0 !important; padding: 12px 8px !important; font-size: 12.5px !important; }
+
+      /* modals: bottom sheet */
+      .portal-modal-backdrop { padding: 0 !important; align-items: flex-end !important; }
+      .portal-modal {
+        border-radius: 20px 20px 0 0 !important;
+        max-height: 92vh !important;
+        padding: 18px !important;
+        padding-bottom: calc(18px + env(safe-area-inset-bottom)) !important;
+      }
+      .portal-modal .modal-footer { flex-direction: column-reverse; }
+      .portal-modal .modal-footer .btn { width: 100%; }
+
+      /* contact buttons full width */
+      .contact-shop a { display: block; margin: 6px 0; font-size: 14px; }
+      .portal-tab button { font-size: 12.5px; padding: 10px 6px; }
+    }
+
+    @media (max-width: 380px) {
+      .summary-cards { grid-template-columns: 1fr 1fr !important; }
+      .step .label { font-size: 7.5px !important; }
+      .tracker-info { grid-template-columns: 1fr 1fr !important; }
+    }
   </style>
 </head>
 <body>
@@ -1308,7 +1400,7 @@
 
       orders.slice(0, 10).forEach(o => {
         const invNo = o.invoiceNo ? `INV-${o.invoiceNo}` : '#'+o.id.slice(-6).toUpperCase();
-        const totalPcs = (o.items||[]).reduce((s,i)=>s+(i.qty||0),0);
+        const totalPcs = (typeof orderPcs === 'function') ? orderPcs(o) : (o.items||[]).reduce((s,i)=>s+(i.qty||0),0);
         const delDate = o.deliveryDate || 'TBD';
         const isReady = o.status === 'ready';
 
@@ -1360,7 +1452,7 @@
                       </div>
                     </td>
                     <td><b>${escapeHtml(it.name)}</b></td>
-                    <td>×${it.qty}</td>
+                    <td>×${it.qty}${(typeof itemPcs==='function' && itemPcs(it) > 1) ? `<br><small style="color:#0b7a8a;font-weight:800;">${it.qty * itemPcs(it)} pcs</small>` : ''}</td>
                     <td>${fmtMoney((it.qty||0)*(it.price||0))}</td>
                   </tr>`;
                 }).join('')}

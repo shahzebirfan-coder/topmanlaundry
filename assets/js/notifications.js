@@ -120,8 +120,8 @@ const NotifSystem = {
         try {
           const n = new Notification(`${info.icon} ${info.name}`, {
             body: `${ch.count} new — ${ch.total} total pending`,
-            icon: 'assets/img/logo.jpeg',
-            badge: 'assets/img/logo.jpeg',
+            icon: 'assets/img/logo-topman.png',
+            badge: 'assets/img/logo-topman.png',
             tag: 'mrl-notif-' + ch.category
           });
           n.onclick = () => {

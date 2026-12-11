@@ -238,8 +238,10 @@ async function exportReportPDF() {
     expCatMap[cid] = (expCatMap[cid] || 0) + (e.amount || 0);
   });
 
-  const logoHtml = s.logoImage
-    ? `<img src="${s.logoImage}" style="max-width:80px;max-height:80px;object-fit:contain;background:#000;padding:6px;border-radius:8px;" alt="logo"/>`
+  /* report print → mono brand logo */
+  const rptLogo = (typeof brandLogoSrc === 'function') ? brandLogoSrc(s, { print: true }) : s.logoImage;
+  const logoHtml = rptLogo
+    ? `<img src="${rptLogo}" style="max-width:80px;max-height:80px;object-fit:contain;padding:2px;" alt="logo"/>`
     : `<div style="font-size:50px;">${s.logo||'🧺'}</div>`;
 
   const topRows = top.map(t => `<tr>

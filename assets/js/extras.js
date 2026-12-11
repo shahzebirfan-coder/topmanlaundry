@@ -79,7 +79,7 @@ function printQRPoster(url, title, color) {
     </style></head>
     <body>
       <div class="poster">
-        <div class="logo"><img src="assets/img/logo.jpeg" onerror="this.style.display='none'"/></div>
+        <div class="logo"><img src="assets/img/logo-topman.png" onerror="this.style.display='none'"/></div>
         <h1>${s.shopName}</h1>
         <h2>${title}</h2>
         <div class="qr-wrap"><canvas id="qr"></canvas></div>

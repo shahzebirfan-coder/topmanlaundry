@@ -1,0 +1,473 @@
+/* ============================================================================
+   PORTAL V2 — naya look & feel (skin only)
+   ----------------------------------------------------------------------------
+   Idea source: client ka Gemini-generated design (2 big tabs, clean white
+   cards, big status pill, slot picker dots). Wahan se sirf VISUAL language
+   li gayi hai — Tailwind/FontAwesome CDN, dummy data aur demo phone numbers
+   use NAHI kiye (offline PWA + asli data).
+
+   Ye file portal.html ke inline <style> ke BAAD load hoti hai, is liye
+   override karti hai. Koi markup/logic change nahi — sirf rang, shape,
+   shadow, spacing.
+   ========================================================================== */
+
+:root {
+  --pv2-brand:      #0284c7;
+  --pv2-brand-600:  #0369a1;
+  --pv2-brand-500:  #0ea5e9;
+  --pv2-brand-50:   #f0f9ff;
+  --pv2-ink:        #0f172a;
+  --pv2-soft:       #64748b;
+  --pv2-line:       #e5eaf2;
+  --pv2-line-soft:  #eef2f8;
+  --pv2-surface:    #ffffff;
+  --pv2-canvas:     #f4f7fb;
+  --pv2-ok:         #16a34a;
+  --pv2-ok-bg:      #ecfdf5;
+  --pv2-warn:       #b45309;
+  --pv2-warn-bg:    #fffbeb;
+  --pv2-info:       #0369a1;
+  --pv2-info-bg:    #f0f9ff;
+  --pv2-danger:     #dc2626;
+  --pv2-danger-bg:  #fef2f2;
+  --pv2-radius:     22px;
+  --pv2-radius-sm:  14px;
+  --pv2-shadow:     0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06);
+  --pv2-shadow-lg:  0 2px 4px rgba(15,23,42,.04), 0 18px 48px rgba(15,23,42,.10);
+}
+
+/* ---------- 1. canvas: pastel gradient + bubbles hatado ---------- */
+body { background: var(--pv2-canvas) !important; color: var(--pv2-ink); }
+.portal-wrap,
+.portal-wrap::before,
+.portal-wrap::after { background: none !important; animation: none !important; }
+.portal-wrap { background: var(--pv2-canvas) !important; }
+.bubble { display: none !important; }
+
+/* halka sa brand glow (bina heavy gradient ke) */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(720px 320px at 50% -8%, rgba(14,165,233,.13), transparent 70%),
+    radial-gradient(520px 260px at 100% 0%, rgba(22,163,74,.07), transparent 70%);
+}
+
+/* ---------- 2. topbar (language / shop info) sticky white ---------- */
+.portal-topbar {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; gap: 8px; justify-content: flex-end;
+  margin: -14px -12px 14px; padding: 9px 12px;
+  background: rgba(255,255,255,.92);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--pv2-line-soft);
+}
+.lang-btn, .shop-info-btn {
+  background: #fff; border: 1px solid var(--pv2-line);
+  color: #334155; border-radius: 999px;
+  padding: 7px 14px; font-size: 12.5px; font-weight: 700;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04);
+}
+.lang-btn:hover, .shop-info-btn:hover {
+  border-color: #bae6fd; background: var(--pv2-brand-50); color: var(--pv2-brand-600);
+  transform: none;
+}
+
+/* ---------- 3. header card ---------- */
+.portal-header {
+  background: var(--pv2-surface);
+  border: 1px solid var(--pv2-line);
+  border-radius: var(--pv2-radius);
+  box-shadow: var(--pv2-shadow);
+  padding: 18px 18px 16px;
+  margin-bottom: 14px;
+  text-align: left;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: "logo title" "logo sub";
+  align-items: center;
+  column-gap: 14px;
+}
+.portal-header img {
+  grid-area: logo;
+  width: 58px; height: 58px; max-width: 58px; max-height: 58px;
+  object-fit: contain; border-radius: 16px;
+  background: #fff; border: 1px solid var(--pv2-line-soft);
+  padding: 5px; margin: 0;
+  box-shadow: 0 2px 8px rgba(15,23,42,.06);
+}
+.portal-header img:hover { transform: none; }
+.portal-header h1 {
+  grid-area: title; margin: 0; font-size: 21px; line-height: 1.15;
+  font-weight: 900; letter-spacing: -.4px; color: var(--pv2-ink);
+}
+.portal-header p {
+  grid-area: sub; margin: 3px 0 0; font-size: 12.5px; color: var(--pv2-soft);
+  font-weight: 600;
+}
+.portal-header .open-badge { grid-column: 1 / -1; margin-top: 12px; justify-self: start; }
+
+/* ---------- 4. cards ---------- */
+.portal-card {
+  background: var(--pv2-surface) !important;
+  border: 1px solid var(--pv2-line) !important;
+  border-radius: var(--pv2-radius) !important;
+  box-shadow: var(--pv2-shadow) !important;
+  padding: 18px !important;
+  margin-bottom: 14px !important;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.portal-card:hover { transform: none; box-shadow: var(--pv2-shadow) !important; }
+.portal-card:nth-child(n) { animation-delay: 0s !important; }
+
+/* ---------- 5. quick actions ---------- */
+.quick-actions { gap: 10px !important; }
+.quick-action {
+  background: #fff; border: 1px solid var(--pv2-line);
+  border-radius: 18px; padding: 14px 12px !important;
+  color: var(--pv2-ink); font-weight: 800; font-size: 13.5px;
+  box-shadow: 0 1px 2px rgba(15,23,42,.03);
+  overflow: hidden;
+}
+.quick-action::before { display: none; }
+.quick-action:hover { transform: translateY(-1px); border-color: #bae6fd; box-shadow: 0 6px 18px rgba(2,132,199,.10); }
+.quick-action .qa-icon {
+  width: 42px; height: 42px; margin: 0 auto 8px;
+  display : flex; align-items: center; justify-content: center;
+  border-radius: 13px; font-size: 21px;
+  background: var(--pv2-brand-50);
+}
+.quick-action.qa-pickup .qa-icon { background: var(--pv2-ok-bg); }
+.quick-action.qa-reviews .qa-icon { background: var(--pv2-warn-bg); }
+
+/* ---------- 6. segmented tab (single) + naya 2-tab bar ---------- */
+.portal-tab {
+  background: #eef2f7 !important; border-radius: 16px !important;
+  padding: 4px !important; margin-bottom: 14px !important; gap: 4px !important;
+}
+.portal-tab button {
+  border-radius: 12px !important; padding: 11px 12px !important;
+  font-size: 13.5px !important; font-weight: 800 !important;
+  color: var(--pv2-soft) !important; background: transparent !important;
+  box-shadow: none !important; border: 0 !important;
+}
+.portal-tab button.active {
+  background: #fff !important; color: var(--pv2-brand-600) !important;
+  box-shadow: 0 1px 3px rgba(15,23,42,.10) !important; transform: none !important;
+}
+
+/* JS se inject hone wala 2-tab shell */
+.pv2-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  background: #e9eef5; padding: 4px; border-radius: 18px;
+  margin: 0 0 14px;
+}
+.pv2-tabs button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 13px 10px; border: 0; border-radius: 14px; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 800; color: var(--pv2-soft);
+  background: transparent; transition: background .18s, color .18s, box-shadow .18s;
+}
+.pv2-tabs button .ic { font-size: 15px; }
+.pv2-tabs button[aria-selected="true"] {
+  background: #fff; color: var(--pv2-brand-600);
+  box-shadow: 0 1px 3px rgba(15,23,42,.12);
+}
+.pv2-tabs button:active { transform: scale(.98); }
+
+/* ---------- 7. search ---------- */
+#searchLbl { font-size: 12.5px !important; color: var(--pv2-soft) !important; text-transform: uppercase; letter-spacing: .6px; }
+.big-input {
+  height: 54px; padding: 0 16px !important;
+  background: #f8fafc !important; border: 1.5px solid var(--pv2-line) !important;
+  border-radius: var(--pv2-radius-sm) !important;
+  font-size: 16px !important; font-weight: 700;
+  margin-bottom: 10px !important;
+}
+.big-input:focus {
+  background: #fff !important; border-color: var(--pv2-brand-500) !important;
+  box-shadow: 0 0 0 4px rgba(14,165,233,.14) !important; transform: none;
+}
+.privacy-note { font-size: 11.5px; color: var(--pv2-soft); line-height: 1.5; margin: 0 0 12px; }
+.big-btn {
+  height: 54px; border-radius: var(--pv2-radius-sm) !important;
+  background: linear-gradient(135deg, var(--pv2-brand-500), var(--pv2-brand-600)) !important;
+  background-size: 100% auto !important;
+  box-shadow: 0 8px 20px rgba(2,132,199,.28) !important;
+  font-size: 15.5px !important; font-weight: 800 !important; letter-spacing: .2px;
+}
+.big-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(2,132,199,.34) !important; }
+.big-btn::after { display: none; }
+
+/* ---------- 8. order card ---------- */
+.tracker {
+  background: #fff !important;
+  border: 1px solid var(--pv2-line) !important;
+  border-radius: var(--pv2-radius) !important;
+  box-shadow: var(--pv2-shadow) !important;
+  padding: 18px !important;
+  margin: 0 0 14px !important;
+  animation-duration: .45s;
+}
+.tracker:hover { transform: none; box-shadow: var(--pv2-shadow-lg) !important; }
+/* READY order ko halka green ring (Gemini design jaisa highlight) */
+.tracker.pv2-ready { border-color: #86efac !important; box-shadow: 0 0 0 3px rgba(22,163,74,.10), var(--pv2-shadow) !important; }
+.tracker.pv2-cancelled { border-color: #fecaca !important; }
+
+.tracker-header {
+  align-items: flex-start !important; gap: 10px !important;
+  padding-bottom: 12px; border-bottom: 1px solid var(--pv2-line-soft);
+  margin-bottom: 12px !important;
+}
+.tracker-inv {
+  font-size: 17px !important; font-weight: 900 !important;
+  color: var(--pv2-ink) !important;
+  -webkit-text-fill-color: var(--pv2-ink) !important;
+  background: none !important; letter-spacing: -.2px;
+}
+.tracker-date { font-size: 11.5px !important; color: var(--pv2-soft) !important; }
+
+/* status pill (JS inject karta hai) */
+.pv2-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 7px; padding: 5px 11px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 900; letter-spacing: .3px;
+  text-transform: uppercase; border: 1px solid transparent;
+  white-space: nowrap;
+}
+.pv2-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pv2-pill.s-pending   { background: var(--pv2-warn-bg);    color: var(--pv2-warn);    border-color: #fde68a; }
+.pv2-pill.s-washing   { background: var(--pv2-info-bg);    color: var(--pv2-info);    border-color: #bae6fd; }
+.pv2-pill.s-press     { background: #eef2ff;               color: #4338ca;            border-color: #c7d2fe; }
+.pv2-pill.s-ready     { background: var(--pv2-ok);         color: #fff;               border-color: var(--pv2-ok); }
+.pv2-pill.s-delivered { background: #f1f5f9;               color: #334155;            border-color: #e2e8f0; }
+.pv2-pill.s-cancelled { background: var(--pv2-danger-bg);  color: var(--pv2-danger);  border-color: #fecaca; }
+
+.ready-banner {
+  border-radius: 14px !important;
+  background: linear-gradient(135deg, #16a34a, #15803d) !important;
+  font-size: 13px !important; padding: 10px 12px !important;
+  box-shadow: 0 6px 16px rgba(22,163,74,.25);
+}
+
+/* ---------- 9. timeline ---------- */
+.timeline { gap: 2px !important; margin: 14px 0 4px; }
+.step .dot {
+  width: 34px !important; height: 34px !important; font-size: 15px !important;
+  background: #f1f5f9 !important; border: 2px solid var(--pv2-line) !important;
+  color: #94a3b8 !important; box-shadow: none !important;
+}
+.step.done .dot {
+  background: var(--pv2-ok-bg) !important; border-color: #86efac !important; color: var(--pv2-ok) !important;
+  animation: none !important;
+}
+.step.current .dot {
+  background: linear-gradient(135deg, var(--pv2-brand-500), var(--pv2-brand-600)) !important;
+  border-color: var(--pv2-brand-500) !important; color: #fff !important;
+  box-shadow: 0 0 0 4px rgba(14,165,233,.16) !important;
+  animation: none !important;
+}
+.step.current .label { color: var(--pv2-brand-600) !important; }
+.step .label { font-size: 9.5px !important; margin-top: 5px; letter-spacing: .2px; }
+.connector { height: 3px !important; background: #e6ecf4 !important; border-radius: 999px; }
+.connector.done { background: #86efac !important; }
+
+/* ---------- 10. info cards (3-box summary jaisa) ---------- */
+.tracker-info { gap: 8px !important; margin-top: 14px !important; }
+.info-card {
+  background: #f8fafc !important; border: 1px solid var(--pv2-line-soft) !important;
+  border-radius: 16px !important; padding: 12px 10px !important;
+  box-shadow: none !important;
+}
+.info-card:hover { transform: none; box-shadow: none !important; }
+.info-card .lbl { font-size: 9.5px !important; color: #94a3b8 !important; letter-spacing: .5px; }
+.info-card .val { font-size: 15px !important; margin-top: 4px !important; color: var(--pv2-ink) !important; }
+.info-card.primary { background: var(--pv2-brand-50) !important; border-color: #bae6fd !important; }
+.info-card.danger  { background: var(--pv2-danger-bg) !important; border-color: #fecaca !important; }
+.info-card.success { background: var(--pv2-ok-bg) !important; border-color: #bbf7d0 !important; }
+
+/* ---------- 11. items section + action buttons ---------- */
+.items-section {
+  border: 1px solid var(--pv2-line-soft) !important; border-radius: 16px !important;
+  background: #f8fafc !important; padding: 2px 12px !important; margin-top: 12px !important;
+}
+.items-section summary { font-size: 13px !important; font-weight: 800 !important; color: var(--pv2-brand-600) !important; }
+.items-section table { background: transparent !important; }
+.items-section td { border-bottom: 1px solid var(--pv2-line-soft) !important; }
+
+.order-actions { gap: 8px !important; margin-top: 14px !important; }
+.order-actions button {
+  border-radius: 13px !important; padding: 12px 12px !important;
+  font-size: 13px !important; font-weight: 800 !important;
+  border: 1px solid var(--pv2-line) !important; background: #fff !important;
+  color: var(--pv2-ink) !important; box-shadow: 0 1px 2px rgba(15,23,42,.04);
+  transition: transform .15s, box-shadow .15s, border-color .15s;
+}
+.order-actions button:hover { border-color: #bae6fd; box-shadow: 0 4px 12px rgba(2,132,199,.10); transform: translateY(-1px); }
+.order-actions button:active { transform: scale(.98); }
+/* Pay / primary (green inline style ko haraana) */
+.order-actions button[style*="22c55e"] {
+  background: linear-gradient(135deg, #16a34a, #15803d) !important;
+  border-color: #15803d !important; color: #fff !important;
+  box-shadow: 0 8px 18px rgba(22,163,74,.28) !important;
+}
+
+/* ---------- 12. summary cards (welcome block) ---------- */
+.summary-cards { gap: 8px !important; }
+.summary-cards .card-num {
+  background: #fff !important; border: 1px solid var(--pv2-line) !important;
+  border-radius: 18px !important; padding: 12px 10px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04) !important;
+}
+.summary-cards .card-num .l { font-size: 10px !important; color: var(--pv2-soft) !important; text-transform: uppercase; letter-spacing: .5px; }
+.summary-cards .card-num .v { font-size: 20px !important; font-weight: 900 !important; color: var(--pv2-ink) !important; }
+.summary-cards .card-num.highlight { background: var(--pv2-ok-bg) !important; border-color: #bbf7d0 !important; }
+.welcome { font-size: 16px !important; font-weight: 900; letter-spacing: -.2px; }
+.pay-due-banner {
+  background: linear-gradient(135deg, #fff7ed, #ffedd5) !important;
+  border: 1px solid #fed7aa !important; border-radius: 16px !important;
+  color: #9a3412 !important;
+}
+
+/* ---------- 13. contact + footer ---------- */
+.contact-shop {
+  background: #fff !important; border: 1px solid var(--pv2-line) !important;
+  border-radius: var(--pv2-radius) !important; box-shadow: var(--pv2-shadow) !important;
+}
+.contact-shop a {
+  border-radius: 12px !important; border: 1px solid var(--pv2-line) !important;
+  background: #f8fafc !important; color: var(--pv2-ink) !important;
+  font-weight: 800 !important; padding: 11px 14px !important;
+}
+.contact-shop a.tel { background: var(--pv2-brand-50) !important; border-color: #bae6fd !important; color: var(--pv2-brand-600) !important; }
+.portal-footer, footer { color: var(--pv2-soft) !important; }
+
+/* ---------- 14. modals (bottom sheet) ---------- */
+.portal-modal-backdrop { background: rgba(15,23,42,.45) !important; backdrop-filter: blur(3px); }
+.portal-modal {
+  border-radius: 26px !important;
+  box-shadow: 0 24px 60px rgba(15,23,42,.22) !important;
+  border: 1px solid var(--pv2-line);
+}
+.portal-modal h3, .portal-modal h2 { font-weight: 900; letter-spacing: -.2px; }
+.portal-modal input, .portal-modal select, .portal-modal textarea {
+  border-radius: var(--pv2-radius-sm) !important;
+  border: 1.5px solid var(--pv2-line) !important; background: #f8fafc !important;
+  font-size: 15px !important;
+}
+.portal-modal input:focus, .portal-modal select:focus, .portal-modal textarea:focus {
+  border-color: var(--pv2-brand-500) !important; background: #fff !important;
+  box-shadow: 0 0 0 4px rgba(14,165,233,.14) !important;
+}
+.portal-modal .btn, .portal-modal button { border-radius: 13px !important; font-weight: 800 !important; }
+
+/* ---------- 15. empty state ---------- */
+.order-empty { padding: 18px 8px; }
+.order-empty .emo { font-size: 40px; }
+.order-empty h3 { font-size: 17px !important; font-weight: 900; color: var(--pv2-ink); }
+
+/* ---------- 16. mobile ---------- */
+@media (max-width: 640px) {
+  .portal-header { padding: 15px !important; border-radius: 20px !important; }
+  .portal-header img { width: 50px; height: 50px; max-width: 50px; max-height: 50px; }
+  .portal-header h1 { font-size: 19px; }
+  .portal-tabs, .pv2-tabs { margin-bottom: 12px; }
+  .pv2-tabs button { font-size: 12.5px; padding: 12px 8px; }
+  .tracker { padding: 15px !important; border-radius: 20px !important; }
+  .tracker-header { padding-bottom: 10px; margin-bottom: 10px !important; }
+  .step .dot { width: 30px !important; height: 30px !important; font-size: 13px !important; }
+  .step .label { font-size: 8.5px !important; }
+  .info-card { padding: 10px 8px !important; border-radius: 14px !important; }
+  .info-card .val { font-size: 14px !important; }
+  .order-actions button { flex: 1 1 calc(50% - 4px) !important; min-width: 0 !important; }
+  .portal-topbar { margin: -12px -10px 12px; padding: 8px 10px; }
+}
+
+/* ---------- 17. print + reduced motion ---------- */
+@media print {
+  body::before, .portal-topbar { display: none !important; }
+  .portal-card, .tracker { box-shadow: none !important; border: 1px solid #ccc !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-card, .tracker, .quick-action, .step .dot, .big-btn { animation: none !important; transition: none !important; }
+}
+
+/* ---------- 18. RTL ---------- */
+html[dir="rtl"] .portal-header { grid-template-areas: "title logo" "sub logo"; text-align: right; }
+html[dir="rtl"] .portal-topbar { justify-content: flex-start; }
+html[dir="rtl"] .pv2-pill { flex-direction: row-reverse; }
+
+/* ---------- 19. fixes (inline gradient-text / underline hatao) ---------- */
+.portal-header h1 {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: var(--pv2-ink) !important;
+  color: var(--pv2-ink) !important;
+  text-shadow: none !important;
+}
+/* single "Search by Phone" tab ki zaroorat nahi — design saaf rakhein */
+.portal-tab-single { display: none !important; }
+/* welcome ke neeche purple underline → brand sky */
+.welcome::after,
+.welcome::before {
+  background: var(--pv2-brand-500) !important;
+  width: 46px !important; height: 3px !important;
+  border-radius: 999px !important;
+}
+/* status pill ka dot thoda bara + saaf */
+.pv2-pill .dot { width: 7px !important; height: 7px !important; min-width: 7px; }
+
+/* ---------- 20. polish round 2 ---------- */
+/* topbar bilkul top se chipka rahe */
+.portal-wrap { padding-top: 0 !important; }
+.portal-topbar { margin: 0 -12px 14px !important; }
+@media (max-width: 640px) { .portal-topbar { margin: 0 -10px 12px !important; } }
+
+/* order ka total — blurple ki jagah navy (inline style ko haraao) */
+.tracker-header [style*="font-weight:800"],
+.tracker-header [style*="font-weight: 800"] { color: var(--pv2-ink) !important; }
+
+/* READY card ka current step bhi green ho (sky nahi) */
+.tracker.pv2-ready .step.current .dot {
+  background: linear-gradient(135deg, #16a34a, #15803d) !important;
+  border-color: #16a34a !important;
+  box-shadow: 0 0 0 4px rgba(22,163,74,.16) !important;
+}
+.tracker.pv2-ready .step.current .label { color: #15803d !important; }
+
+/* delivered card: thanda grey-green */
+.tracker[data-pv2] .step.done .label { color: #15803d !important; }
+
+/* ---------- 21. layout polish round 3 ---------- */
+/* desktop par content 760px par cap — 1200px wide stretch nahi */
+.portal-wrap { display: block; }
+.portal-container { max-width: 760px !important; margin: 0 auto !important; width: 100%; }
+
+/* header ka "Open Now" badge apni row mein (subtitle se overlap na ho) */
+.portal-header { grid-template-areas: "logo title" "logo sub" "badge badge"; }
+.portal-header .open-badge { grid-area: badge; }
+
+/* READY banner compact + centered (poori width nahi) */
+.tracker .ready-banner {
+  display: block; max-width: 440px; margin: 12px auto 4px;
+  text-align: center; padding: 9px 14px !important; font-size: 12.5px !important;
+}
+
+/* modal ke andar aakhri field sticky footer ke neeche na chhupe */
+.portal-modal form, .portal-modal .modal-body { padding-bottom: 14px; }
+.portal-modal { scroll-padding-bottom: 96px; }
+.portal-modal .modal-footer { background: #fff; }
+
+/* 2-tab bar desktop par bhi balanced */
+.pv2-tabs { max-width: 520px; }
+@media (min-width: 641px) { .pv2-tabs { margin-left: auto; margin-right: auto; } }
+
+/* ---------- 22. topbar: desktop par container ke andar, mobile par full-bleed ---------- */
+@media (min-width: 641px) {
+  .portal-topbar {
+    position: static; margin: 0 0 14px !important;
+    background: transparent; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none;
+    padding: 4px 0 0;
+  }
+}

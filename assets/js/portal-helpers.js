@@ -332,8 +332,8 @@ async function enablePortalNotifications(customerId) {
 function showOrderNotification(title, body, orderId) {
   if (Notification.permission !== 'granted') return;
   const n = new Notification(title, {
-    body, icon: 'assets/img/logo.jpeg',
-    badge: 'assets/img/logo.jpeg', tag: 'order-' + orderId
+    body, icon: 'assets/img/logo-topman.png',
+    badge: 'assets/img/logo-topman.png', tag: 'order-' + orderId
   });
   n.onclick = () => {
     window.focus();

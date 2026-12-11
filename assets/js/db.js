@@ -329,8 +329,8 @@ const DB = {
         currency: 'Rs.',
         taxPercent: 0,
         logo: '🧺',
-        logoImage: 'assets/img/logo.jpeg',
-        invoiceFooter: 'Thank you for choosing Laundry POS!',
+        logoImage: 'assets/img/logo-topman.png',
+        invoiceFooter: 'Thank you for choosing TOPMAN LAUNDRY!',
         baseUrl: '',
         defaultDeliveryDays: 2,
         loyaltyPrefix: 'MRL',
@@ -543,7 +543,44 @@ const DB = {
 
   settings() {
     if (typeof applyLockedPortalPayments === 'function') applyLockedPortalPayments(this._data);
+    DB.migrateBranding();
     return this._data.settings;
+  },
+
+  /* ===== BRANDING MIGRATION (one-time) ================================
+     Purani builds mein shopName "Laundry POS" / "Mr Laundry" (placeholder)
+     aur logo generic "LAUNDRY" tha. Client ka brand TOPMAN LAUNDRY hai.
+     Ye migration sirf tab chalti hai jab naam placeholder ho — agar client
+     ne apna naam/logo set kiya hua hai to usay chhua bhi nahi jata.
+     ================================================================== */
+  migrateBranding() {
+    try {
+      const s = this._data && this._data.settings;
+      if (!s) return false;
+      const KEY = 'mrLaundryBrandMigrated_v30';
+      if (localStorage.getItem(KEY) === '1') return false;
+      const placeholders = ['', 'laundry pos', 'mr laundry', 'laundry', 'my laundry'];
+      const target = (typeof CLIENT_CONFIG !== 'undefined' && CLIENT_CONFIG.shopName) ? CLIENT_CONFIG.shopName : 'TOPMAN LAUNDRY';
+      let changed = false;
+      if (placeholders.indexOf(String(s.shopName || '').trim().toLowerCase()) > -1) {
+        s.shopName = target;
+        if (!s.tagline && typeof CLIENT_CONFIG !== 'undefined' && CLIENT_CONFIG.tagline) s.tagline = CLIENT_CONFIG.tagline;
+        changed = true;
+      }
+      const logo = String(s.logoImage || '').trim();
+      if (!logo || logo === 'assets/img/logo.jpeg' ||
+          logo === 'assets/img/logo-print.png') {
+        s.logoImage = 'assets/img/logo-topman.png';
+        changed = true;
+      }
+      if (changed) {
+        s._settingsUpdatedAt = new Date().toISOString();
+        try { this.save(); } catch (e) {}
+        try { if (window.THERMAL && THERMAL.clearCache) THERMAL.clearCache(); } catch (e) {}
+      }
+      localStorage.setItem(KEY, '1');
+      return changed;
+    } catch (e) { return false; }
   },
   saveSettings(patch) { 
     patch._settingsUpdatedAt = new Date().toISOString();
@@ -887,11 +924,35 @@ function cleanupOldPhotos(force) {
   localStorage.setItem('mrLaundryLastPhotoCleanup', new Date().toISOString());
 })();
 
+
+/* ===== BRAND LOGO — single source of truth ==========================
+   Client ne Settings se apna logo upload kiya  → wahi sab jagah.
+   Warna bundled TOPMAN LAUNDRY brand:
+     • screen / portal / invoice screen  → logo-topman.png (rangila)
+     • thermal / print                  → logo-print.png  (mono, saaf)
+   ================================================================== */
+var BRAND_LOGO        = 'assets/img/logo-topman.png';
+var BRAND_LOGO_PRINT  = 'assets/img/logo-print.png';
+var BRAND_LOGO_LEGACY = 'assets/img/logo.jpeg';
+
+function isBundledLogo(img) {
+  img = String(img || '').trim();
+  return !img || img === BRAND_LOGO || img === BRAND_LOGO_PRINT || img === BRAND_LOGO_LEGACY;
+}
+
+function brandLogoSrc(settings, opts) {
+  opts = opts || {};
+  var img = String((settings && settings.logoImage) || '').trim();
+  if (img && !isBundledLogo(img)) return img;      // client ka apna logo
+  return opts.print ? BRAND_LOGO_PRINT : BRAND_LOGO;
+}
+
 function brandLogoHTML(size = 40, rounded = true) {
   const s = DB.settings();
   const radius = Math.max(10, Math.round(size * 0.2));
-  if (s.logoImage) {
-    return `<img class="logo" src="${s.logoImage}" alt="logo" style="width:${size}px;height:${size}px;object-fit:contain;${rounded?'border-radius:'+radius+'px;':''}background:#000;padding:${Math.round(size*0.07)}px;box-shadow:0 8px 22px rgba(0,0,0,0.18);" onerror="this.outerHTML='<div class=\\'logo\\' style=\\'width:${size}px;height:${size}px;border-radius:${radius}px;background:linear-gradient(135deg,#4f7cff,#6a5cff);display:flex;align-items:center;justify-content:center;color:#fff;font-size:${Math.round(size*0.55)}px;\\'>${s.logo||'🧺'}</div>'"/>`;
+  const logoSrc = (typeof brandLogoSrc === 'function') ? brandLogoSrc(s) : (s.logoImage || BRAND_LOGO);
+  if (logoSrc) {
+    return `<img class="logo" src="${logoSrc}" alt="logo" style="width:${size}px;height:${size}px;object-fit:contain;${rounded?'border-radius:'+radius+'px;':''}background:transparent;padding:${Math.round(size*0.05)}px;box-shadow:0 6px 18px rgba(11,37,69,0.18);" onerror="this.outerHTML='<div class=\\'logo\\' style=\\'width:${size}px;height:${size}px;border-radius:${radius}px;background:linear-gradient(135deg,#4f7cff,#6a5cff);display:flex;align-items:center;justify-content:center;color:#fff;font-size:${Math.round(size*0.55)}px;\\'>${s.logo||'🧺'}</div>'"/>`;
   }
-  return `<div class="logo" style="width:${size}px;height:${size}px;border-radius:${radius}px;background:linear-gradient(135deg,#4f7cff,#6a5cff);display:flex;align-items:center;justify-content:center;color:#fff;font-size:${Math.round(size*0.55)}px;box-shadow:0 8px 22px rgba(79,124,255,0.35);">${s.logo||'🧺'}</div>`;
+  return `<div class="logo" style="width:${size}px;height:${size}px;border-radius:${radius}px;background:#0b2545;color:#fff;display:flex;align-items:center;justify-content:center;font-size:${Math.round(size*0.55)}px;">${s.logo||'🧺'}</div>`;
 }

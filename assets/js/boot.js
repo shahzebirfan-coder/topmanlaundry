@@ -39,11 +39,11 @@ window.BOOT = (function () {
     '<circle cx="35" cy="51" r="7.4"/></svg>';
 
   function markHtml(settings) {
-    var img = String(settings.logoImage || '').trim();
-    var isBundledDefault = !img || img === 'assets/img/logo.jpeg';
-    if (!isBundledDefault) {
+    var img = (typeof brandLogoSrc === 'function') ? brandLogoSrc(settings) : String(settings.logoImage || '').trim();
+    if (img) {
       return '<img class="boot-logo-img" src="' + escapeHtml(img) + '" alt="' +
-             escapeHtml(settings.shopName || 'Logo') + '" />';
+             escapeHtml(settings.shopName || 'Logo') + '" ' +
+             'onerror="this.outerHTML=window.__HANGER_SVG__||\'\'" />';
     }
     return HANGER_SVG;
   }
@@ -187,8 +187,9 @@ window.BOOT = (function () {
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function mark(s) {
-    var img = String(s.logoImage || '').trim();
-    if (img && img !== 'assets/img/logo.jpeg') {
+    /* print/quote header → mono version (thermal par rangila logo maila lagta hai) */
+    var img = (typeof brandLogoSrc === 'function') ? brandLogoSrc(s, { print: true }) : String(s.logoImage || '').trim();
+    if (img) {
       return '<img class="bq-logo-img" src="' + esc(img) + '" alt="" />';
     }
     return '<svg viewBox="0 0 70 70" fill="none" stroke="currentColor" stroke-width="3.4" ' +

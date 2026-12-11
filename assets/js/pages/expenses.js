@@ -1074,8 +1074,9 @@ async function exportExpensesPDF(printNow) {
     </tr>`;
   }).join('');
 
-  const logoSrc = s.logoImage ? (() => {
-    try { return new URL(s.logoImage, location.href).href; } catch (e) { return s.logoImage; }
+  const expLogoBase = (typeof brandLogoSrc === 'function') ? brandLogoSrc(s, { print: true }) : s.logoImage;
+  const logoSrc = expLogoBase ? (() => {
+    try { return new URL(expLogoBase, location.href).href; } catch (e) { return expLogoBase; }
   })() : '';
   const logoHtml = logoSrc
     ? `<img src="${logoSrc}" style="max-width:70px;max-height:70px;object-fit:contain;" alt="logo"/>`

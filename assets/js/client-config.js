@@ -7,8 +7,8 @@
 
 const CLIENT_CONFIG = {
   // 1. Initial Shop / Brand Settings
-  shopName: "Mr Laundry",                // Client ka shop naam
-  tagline: "Quality Dry Cleaner Service", // Tagline
+  shopName: "TOPMAN LAUNDRY",            // Client ka shop naam
+  tagline: "Laundry & Dry Cleaning",      // Tagline
 
   // 2. Initial Admin Login (Pehli dafa login ke liye)
   adminUsername: "admin",                // Default User ID  (client ke chalte hue login se match)

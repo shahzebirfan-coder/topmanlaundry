@@ -203,9 +203,15 @@ window.THERMAL = (function () {
     });
   }
 
+  /* Bundled brand logo ke liye mono/print-safe file use karo */
+  function printSafeSrc(settings) {
+    if (typeof brandLogoSrc === 'function') return String(brandLogoSrc(settings, { print: true }) || '').trim();
+    return String((settings && settings.logoImage) || '').trim();
+  }
+
   /* ---------- cache keyed on logo + target width ---------- */
   function keyFor(settings) {
-    var src = String((settings && settings.logoImage) || '');
+    var src = printSafeSrc(settings);
     var sig = src.length > 120 ? (src.length + ':' + src.slice(-80)) : src;
     return sig + '|' + targetDots(settings) + '|' + (settings && settings.invoiceLogoMono !== false ? 'm' : 'c');
   }
@@ -218,7 +224,7 @@ window.THERMAL = (function () {
     if (cache.key === key && cache.dataUrl) return Promise.resolve(cache);
     if (pending && pending.key === key) return pending.promise;
 
-    var src = String((settings && settings.logoImage) || '').trim();
+    var src = printSafeSrc(settings);
     if (!src) return Promise.resolve(null);
 
     var promise = process(src, {

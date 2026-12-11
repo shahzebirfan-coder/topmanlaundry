@@ -7,12 +7,14 @@
    Nothing here is hard-coded to a shop name: everything comes from Settings. */
 function lgBrandMark(px = 46) {
   const s = DB.settings();
-  const img = (s.logoImage || '').trim();
-  const isBundledDefault = !img || img === 'assets/img/logo.jpeg';
+  /* Bundled default bhi asli brand logo hai (TOPMAN) — SVG sirf last-resort */
+  const img = (typeof brandLogoSrc === 'function') ? brandLogoSrc(s) : (s.logoImage || '').trim();
+  const isBundledDefault = false;
 
   if (!isBundledDefault) {
     return `<img class="lg-mark-img" src="${img}" alt="${escapeHtml(s.shopName || 'Logo')}"
-              style="height:${px}px;width:auto;max-width:${Math.round(px * 2.4)}px;object-fit:contain;"/>`;
+              style="height:${px}px;width:${px}px;object-fit:contain;border-radius:${Math.round(px*0.22)}px;"
+              onerror="this.style.display='none'"/>`;
   }
   return `<svg class="lg-mark-svg" viewBox="0 0 70 70" fill="none" style="height:${px}px;width:${px}px;"
               stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"

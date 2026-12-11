@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Laundry POS — Order Tracker</title>
+  <title>TOPMAN LAUNDRY — Order Tracker</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/style.css?v=20261104.18" />
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261104.28" />
   <link rel="stylesheet" href="assets/css/holiday-themes.css?v=20261104.15" />
-  <link rel="icon" href="assets/img/logo.jpeg" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/img/favicon-64.png" />
+  <link rel="apple-touch-icon" href="assets/img/icon-192.png" />
   <meta name="theme-color" content="#4f7cff"/>
   <style>
     /* ============================================================
@@ -834,6 +835,8 @@
       .tracker-info { grid-template-columns: 1fr 1fr !important; }
     }
   </style>
+  <!-- PORTAL V2 — naya look & feel (skin only; logic same) -->
+  <link rel="stylesheet" href="assets/css/portal-v2.css?v=20261104.29" />
 </head>
 <body>
   <div id="modal-root"></div>
@@ -854,8 +857,8 @@
         <button class="shop-info-btn" onclick="openShopInfoDialog()">🏪 <span id="shopLabel" data-i18n="shop_info">Shop Info</span></button>
       </div>
       <div class="portal-header">
-        <img src="assets/img/logo.jpeg" alt="logo" onerror="this.style.display='none'"/>
-        <h1 id="shopName">Laundry POS</h1>
+        <img id="portalLogo" src="assets/img/logo-topman.png" alt="TOPMAN LAUNDRY" onerror="this.style.display='none'"/>
+        <h1 id="shopName">TOPMAN LAUNDRY</h1>
         <p>📦 <span data-i18n="track_orders">Track your order status anytime, anywhere</span></p>
       </div>
 
@@ -924,7 +927,7 @@
   <!-- Locked portal payment details (must load before db.js) -->
   <script src="assets/js/portal-payments.js?v=20261104.6"></script>
   <script src="assets/js/it-owner.js?v=20261104.5"></script>
-  <script src="assets/js/db.js?v=20261104.6"></script>
+  <script src="assets/js/db.js?v=20261104.31"></script>
   <script src="assets/js/utils.js?v=20261104.17"></script>
   <script src="assets/js/holiday-themes.js?v=20261104.15"></script>
   <script src="assets/js/portal-helpers.js?v=20261104.17"></script>
@@ -947,6 +950,32 @@
       apiKey: "", authDomain: "", projectId: "", storageBucket: "", messagingSenderId: "", appId: ""
     };
     const HARDCODED_SHOP_ID = window.CLOUD_AUTO_SHOP_ID || '';
+
+
+    /* ===== BRANDING SYNC ================================================
+       Portal wahi logo/naam dikhaye jo POS (Settings → Branding) mein hai.
+         • settings.logoImage (client ka upload) → wahi
+         • warna bundled TOPMAN LAUNDRY logo
+       ================================================================== */
+    function applyPortalBranding(s) {
+      s = s || (typeof DB !== 'undefined' ? DB.settings() : {}) || {};
+      const name = (s.shopName || 'TOPMAN LAUNDRY').trim() || 'TOPMAN LAUNDRY';
+      const nameEl = document.getElementById('shopName');
+      if (nameEl) nameEl.textContent = name;
+      document.title = name + ' — Order Tracker';
+      const logo = document.getElementById('portalLogo');
+      if (logo) {
+        const src = (s.logoImage || '').trim() || 'assets/img/logo-topman.png';
+        if (logo.getAttribute('src') !== src) {
+          logo.style.display = '';
+          logo.setAttribute('src', src);
+        }
+        logo.setAttribute('alt', name);
+      }
+      /* reviews/live pages ka link bhi isi brand ke saath */
+      const shopLbl = document.getElementById('shopLabel');
+      if (shopLbl && !shopLbl.getAttribute('data-i18n')) shopLbl.textContent = 'Shop Info';
+    }
 
     function readSavedFirebaseCfg() {
       try {
@@ -1013,8 +1042,7 @@
            DB._data.settings = Object.assign({}, DB._data.settings, fetched.settings);
            if (typeof applyLockedPortalPayments === 'function') applyLockedPortalPayments(DB._data);
            const s = DB._data.settings;
-           document.getElementById('shopName').textContent = s.shopName || 'Laundry POS';
-           document.title = (s.shopName || 'Laundry POS') + ' — Order Tracker';
+           applyPortalBranding(s);
            if (s.phone) {
                const cb = document.getElementById('contactCall');
                const wb = document.getElementById('contactWa');
@@ -1185,8 +1213,7 @@
 
 
     const s = DB.settings();
-    document.getElementById('shopName').textContent = s.shopName || 'Laundry POS';
-    document.title = (s.shopName || 'Laundry POS') + ' — Order Tracker';
+    applyPortalBranding(s);
 
     // Contact buttons
     if (s.phone) {
@@ -1258,6 +1285,7 @@
     let _portalLiveStarted = false;
     let _portalFirstSnapshot = true;
     let _portalRefreshBusy = false;
+    let _portalLiveUnsub = null;
 
     async function fetchCloudTable(meta, tbl) {
       const info = meta && meta.tables && meta.tables[tbl];
@@ -1273,6 +1301,21 @@
         if (doc.exists) chunks[i] = doc.data().data;
       }
       return JSON.parse(chunks.join(''));
+    }
+
+    /* Screen par maujood customer ke results ko naye data se update karo —
+       modal khula ho to chhedo mat (customer form bhar raha hota hai). */
+    function portalRerenderWatching(before, after) {
+      const modalOpen = document.querySelector('.portal-modal-backdrop');
+      const q = searchInp && searchInp.value.trim();
+      const showingResults = !!(result && result.querySelector('.tracker'));
+      if (modalOpen || !q || !showingResults) return;
+      const focusSearch = document.activeElement === searchInp;
+      try { doSearch(); } catch (e) {}
+      if (focusSearch) { try { searchInp.focus(); } catch (e) {} }
+      if (before !== after && typeof showPortalToast === 'function') {
+        showPortalToast('🔄 Order status updated', 'success');
+      }
     }
 
     async function refreshOrdersFromCloud(meta) {
@@ -1293,17 +1336,7 @@
           if (Array.isArray(products)) DB._data.products = products;
         } catch (e) {}
 
-        const modalOpen = document.querySelector('.portal-modal-backdrop');
-        const q = searchInp && searchInp.value.trim();
-        const showingResults = !!(result && result.querySelector('.tracker'));
-        if (!modalOpen && q && showingResults) {
-          const focusSearch = document.activeElement === searchInp;
-          doSearch();
-          if (focusSearch) { try { searchInp.focus(); } catch (e) {} }
-          if (before !== after && typeof showPortalToast === 'function') {
-            showPortalToast('🔄 Order status updated', 'success');
-          }
-        }
+        portalRerenderWatching(before, after);
       } catch (e) {
         console.warn('[Portal live] refresh failed:', e);
       } finally {
@@ -1311,31 +1344,139 @@
       }
     }
 
-    function startPortalLiveStatus() {
-      if (_portalLiveStarted) return;
-      try {
-        if (!FIREBASE_CFG || !FIREBASE_CFG.apiKey || !SHOP_ID) return;
-        _portalLiveStarted = true;
-        fdb().collection('shops').doc(SHOP_ID).onSnapshot((snap) => {
-          if (!snap.exists) return;
-          const meta = snap.data() || {};
-          const v = meta.version || 0;
-          if (_portalFirstSnapshot) {          // loadPortalData already fetched
-            _portalFirstSnapshot = false;
-            _portalCloudVersion = v;
-            return;
-          }
-          if (!v || v === _portalCloudVersion) return;
-          _portalCloudVersion = v;
-          setTimeout(() => refreshOrdersFromCloud(meta), 0);
-        }, (err) => console.warn('[Portal live] listener:', err));
-      } catch (e) {
-        console.warn('[Portal live] init:', e);
+    /* ===== LIVE STATUS — 3 layer (mazboot) ==============================
+       1) Firestore realtime listener  → instant (POS status badalte hi)
+       2) Retry with backoff           → SDK der se load ho ya listener
+                                          pehli dafa fail ho to bhi chalta rahe
+       3) Safety net                   → tab wapas focus/hone par + 60s par
+                                          ek version-check (listener mar jaye
+                                          to bhi status stale na rahe)
+       4) Bina cloud (offline shop)    → same browser mein POS save kare to
+                                          `storage` event se update
+       ================================================================= */
+
+    let _portalLiveAttempts = 0;
+    let _portalLiveListening = false;
+    let _portalLocalLive = false;
+    let _portalLastCheck = 0;
+
+    function schedulePortalLiveRetry(reason) {
+      _portalLiveAttempts++;
+      if (_portalLiveAttempts > 10) {
+        console.warn('[Portal live] give up after retries:', reason);
+        return;
       }
+      const delay = Math.min(2000 * _portalLiveAttempts, 15000);
+      setTimeout(startPortalLiveStatus, delay);
+    }
+
+    function portalHandleMeta(snap) {
+      if (!snap || !snap.exists) return;
+      const meta = snap.data() || {};
+      const v = meta.version || 0;
+      if (_portalFirstSnapshot) {           // loadPortalData() pehle hi fetch kar chuka
+        _portalFirstSnapshot = false;
+        _portalCloudVersion = v;
+        return;
+      }
+      if (!v || v === _portalCloudVersion) return;
+      _portalCloudVersion = v;
+      setTimeout(() => refreshOrdersFromCloud(meta), 0);
+    }
+
+    function startPortalLiveStatus() {
+      if (_portalLiveListening) return;
+      if (!FIREBASE_CFG || !FIREBASE_CFG.apiKey || !SHOP_ID) {
+        startPortalLocalLive();             // cloud hi nahi — local mode
+        return;
+      }
+      try {
+        const unsub = fdb().collection('shops').doc(SHOP_ID).onSnapshot(
+          (snap) => { _portalLiveListening = true; portalHandleMeta(snap); },
+          (err) => {
+            console.warn('[Portal live] listener error:', err);
+            _portalLiveListening = false;
+            startPortalLocalLive();
+            schedulePortalLiveRetry('listener-error');
+          }
+        );
+        _portalLiveListening = true;
+        _portalLiveUnsub = (typeof unsub === 'function') ? unsub : null;
+        startPortalCloudSafetyNet();
+      } catch (e) {
+        console.warn('[Portal live] init failed (retry):', e && e.message);
+        startPortalLocalLive();
+        schedulePortalLiveRetry('init-failed');
+      }
+    }
+
+    /* Listener mar jaye ya phone sleep ho jaye — tab focus / online par
+       aur har 60s par ek halka version-check. */
+    async function portalCloudCheckNow() {
+      if (!FIREBASE_CFG || !FIREBASE_CFG.apiKey || !SHOP_ID) return;
+      if (_portalRefreshBusy) return;
+      const now = Date.now();
+      if (now - _portalLastCheck < 15000) return;
+      _portalLastCheck = now;
+      try {
+        const snap = await fdb().collection('shops').doc(SHOP_ID).get();
+        if (!snap || !snap.exists) return;
+        const meta = snap.data() || {};
+        const v = meta.version || 0;
+        if (!v || v === _portalCloudVersion) return;
+        _portalCloudVersion = v;
+        await refreshOrdersFromCloud(meta);
+      } catch (e) { /* offline — agla mauqa */ }
+    }
+
+    let _portalSafetyNet = false;
+    function startPortalCloudSafetyNet() {
+      if (_portalSafetyNet) return;
+      _portalSafetyNet = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          portalCloudCheckNow();
+          if (!_portalLiveListening) schedulePortalLiveRetry('visible');
+        }
+      });
+      window.addEventListener('focus', () => portalCloudCheckNow());
+      window.addEventListener('online', () => {
+        if (!_portalLiveListening) schedulePortalLiveRetry('online');
+        portalCloudCheckNow();
+      });
+      setInterval(() => {
+        if (document.visibilityState === 'visible') portalCloudCheckNow();
+      }, 60000);
+    }
+
+    /* Cloud na ho (ya fail ho) to bhi: agar POS isi browser mein data save
+       karta hai (cashier portal khol kar dikha raha ho), to storage event
+       se screen foran update ho. */
+    function startPortalLocalLive() {
+      if (_portalLocalLive) return;
+      _portalLocalLive = true;
+      const refreshLocal = () => {
+        try {
+          const before = (DB._data.orders || []).map(o => `${o.id}:${o.status}:${o.due}`).join('|');
+          if (typeof DB.load === 'function') DB.load();
+          const after = (DB._data.orders || []).map(o => `${o.id}:${o.status}:${o.due}`).join('|');
+          portalRerenderWatching(before, after);
+        } catch (e) {}
+      };
+      window.addEventListener('storage', (e) => {
+        if (!e || e.key === 'mrLaundryDB' || e.key === 'mrLaundryLocalVersion') refreshLocal();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshLocal();
+      });
     }
 
     document.addEventListener('DOMContentLoaded', () => {
       setTimeout(startPortalLiveStatus, 1200);
+      /* cloud config baad mein save ho jaye to bhi pakad le */
+      setTimeout(() => {
+        if (!_portalLiveListening && FIREBASE_CFG && FIREBASE_CFG.apiKey && SHOP_ID) startPortalLiveStatus();
+      }, 6000);
     });
 
     // STATUS STEPS — must match order.status values
@@ -1692,5 +1833,7 @@
       } catch(e){ console.warn('terms load failed', e); }
     })();
   </script>
+  <!-- PORTAL V2 — 2 tabs + status pill (logic untouched) -->
+  <script src="assets/js/portal-v2.js?v=20261104.29"></script>
 </body>
 </html>

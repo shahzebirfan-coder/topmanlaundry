@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mr-laundry-pos-v47';
+const CACHE_NAME = 'mr-laundry-pos-v51';
 const urlsToCache = [
   './',
   './index.html',
@@ -7,7 +7,11 @@ const urlsToCache = [
   './assets/css/boot.css',
   './assets/css/expenses.css',
   './assets/css/holiday-themes.css',
-  './assets/img/logo.jpeg',
+  './assets/img/logo-topman.png',
+  './assets/img/logo-print.png',
+  './assets/img/icon-192.png',
+  './assets/img/icon-512.png',
+  './assets/img/favicon-64.png',
   './assets/img/holidays/iqbal-1935.jpg',
   './assets/img/holidays/iqbal-profile.jpg',
   './assets/img/holidays/jinnah-1945.jpg',
@@ -18,6 +22,8 @@ const urlsToCache = [
   './assets/js/invoice-pdf.js',
   './assets/js/ledger-print.js',
   './assets/css/mobile.css',
+  './assets/css/portal-v2.css',
+  './assets/js/portal-v2.js',
   './assets/js/it-core.js',
   './assets/js/client-config.js',
   './assets/js/cloud-autoconfig.js',

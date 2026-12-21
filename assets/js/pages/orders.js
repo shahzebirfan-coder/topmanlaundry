@@ -95,7 +95,7 @@ function renderOrders() {
 }
 
 function filteredOrders() {
-  const orders = [...DB.all('orders')].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const orders = [...DB.all('orders')].sort((a,b)=>SDS(b.createdAt).localeCompare(SDS(a.createdAt)));
   return orders.filter(o => {
     if (ordersFilter.status !== 'all' && o.status !== ordersFilter.status) return false;
     if (ordersFilter.payment === 'paid'    && o.due > 0) return false;
@@ -854,7 +854,7 @@ function openQuickPay() {
       const q = inp.value.trim().toLowerCase();
       if (!q) {
         // Show all orders with due > 0
-        const dueOrders = DB.all('orders').filter(o => (o.due||0) > 0).sort((a,b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20);
+        const dueOrders = DB.all('orders').filter(o => (o.due||0) > 0).sort((a,b) => SDS(b.createdAt).localeCompare(SDS(a.createdAt))).slice(0, 20);
         if (!dueOrders.length) {
           out.innerHTML = '<div class="empty" style="padding:30px;"><div class="emoji">✅</div><h4>' + t('qp.noOutstanding') + '</h4><p>' + t('qp.allPaid') + '</p></div>';
           return;
@@ -868,7 +868,7 @@ function openQuickPay() {
         const c = DB.get('customers', o.customerId) || {};
         const phone = String(c.phone || '').replace(/\D/g, '');
         return inv.includes(digits) || phone.includes(digits) || (c.name||'').toLowerCase().includes(q);
-      }).sort((a,b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30);
+      }).sort((a,b) => SDS(b.createdAt).localeCompare(SDS(a.createdAt))).slice(0, 30);
 
       if (!orders.length) {
         out.innerHTML = '<div class="empty" style="padding:30px;"><div class="emoji">🔍</div><h4>' + t('qp.noMatches') + '</h4><p>' + t('qp.tryDifferent') + '</p></div>';

@@ -160,7 +160,7 @@ function openCustomerForm(existing, callback) {
 
 function openCustomerHistory(custId) {
   const c = DB.get('customers', custId);
-  const orders = DB.all('orders').filter(o => o.customerId === custId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const orders = DB.all('orders').filter(o => o.customerId === custId).sort((a,b)=>SDS(b.createdAt).localeCompare(SDS(a.createdAt)));
   const total = orders.reduce((s,o)=>s+(o.total||0),0);
   const due = orders.reduce((s,o)=>s+(o.due||0),0);
 

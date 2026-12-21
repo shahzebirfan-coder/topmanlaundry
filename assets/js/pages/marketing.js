@@ -394,7 +394,7 @@ function renderMarketing() {
     
     allCust.forEach(c => {
       const cOrders = orders.filter(o => o.customerId === c.id);
-      const lastOrder = cOrders.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
+      const lastOrder = cOrders.sort((a,b)=>SDS(b.createdAt).localeCompare(SDS(a.createdAt)))[0];
       const lastDate = lastOrder ? lastOrder.createdAt : 'Never';
       
       if (mktState.audience === 'vip' && !c.loyaltyActive) return;

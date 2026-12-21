@@ -3,6 +3,10 @@
    Swap functions in this file later to use real backend (PHP/MySQL).
    ============================================================ */
 
+/* Safe string for comparators: kabhi bhi undefined.localeCompare crash na ho.
+   (Client ke cloud/legacy records mein createdAt missing ho sakta hai.) */
+function SDS(v) { return v == null ? '' : String(v); }
+
 const DB_KEY = 'mrLaundryDB';
 const SESSION_KEY = 'mrLaundrySession';
 
@@ -433,7 +437,16 @@ const DB = {
     const i = this._data[table].findIndex(r => r.id === id);
     if (i === -1) return null;
     const prev = this._data[table][i] || {};
-    const next = { ...prev, ...patch };
+    /* undefined/null date fields patch se record ko khali na karein
+       (warna sort karte waqt .localeCompare crash hota tha) */
+    const clean = {};
+    for (const k of Object.keys(patch || {})) {
+      const v = patch[k];
+      if (v === undefined) continue;
+      if (v === null && /At$|^date$|^timestamp$/.test(k) && prev[k]) continue;
+      clean[k] = v;
+    }
+    const next = { ...prev, ...clean };
     /* Last-write-wins needs a timestamp on BOTH sides of a cloud merge. */
     if (!('updatedAt' in patch)) next.updatedAt = new Date().toISOString();
     if (table === 'users') {
@@ -459,19 +472,86 @@ const DB = {
      (e.g. order.createdAt.slice(...)). Fill them with harmless defaults so a
      restore never breaks the Dashboard, Reports or Orders pages. A fixed old
      date is used so restored orders do NOT inflate "today's" sales. */
+  /* ===== RECORD REPAIR =================================================
+     Har record ke date fields ko STRING bana deta hai. Wajah: pages
+     records ki date par .localeCompare() karte hain — agar cloud/legacy/portal
+     record mein createdAt missing ho to poora page crash ho jata tha
+     ("Cannot read properties of undefined (reading 'localeCompare')").
+     Ye function load, backup import, cloud merge — teeno jagah chalta hai.
+     ================================================================== */
   normalizeRecords() {
+    if (!this._data) return false;
     const OLD = '2024-01-01T00:00:00.000Z';
-    const tables = ['orders','customers','expenses','claims','vouchers','purchaseOrders','refunds'];
+    const str = v => (v == null || v === '' || typeof v === 'object') ? '' : String(v);
+    let changed = false;
+
+    /* har table ke liye kaun kaun se date fields string hone chahiye */
+    const DATE_FIELDS = {
+      orders:         ['createdAt','updatedAt','bookingDate','deliveryDate','paymentReceivedAt','fullyPaidAt','deliveredAt'],
+      customers:      ['createdAt','updatedAt'],
+      payments:       ['at','date','createdAt'],
+      expenses:       ['date','createdAt'],
+      claims:         ['createdAt','updatedAt'],
+      vouchers:       ['issuedAt','createdAt','updatedAt'],
+      purchaseOrders: ['createdAt','updatedAt','date'],
+      refunds:        ['createdAt','updatedAt'],
+      pickupRequests: ['createdAt','updatedAt'],
+      messages:       ['receivedAt','createdAt'],
+      reviews:        ['reviewedAt','createdAt'],
+      paymentProofs:  ['submittedAt','createdAt'],
+      auditLog:       ['timestamp','createdAt'],
+      drawings:       ['createdAt','updatedAt'],
+      notifications:  ['createdAt','readAt'],
+      drivers:        ['createdAt']
+    };
+
+    const tables = Object.keys(DATE_FIELDS);
     for (const t of tables) {
       const rows = this._data[t];
       if (!Array.isArray(rows)) continue;
       rows.forEach((r, i) => {
         if (!r || typeof r !== 'object') return;
-        if (!r.id) r.id = `${t}_${i}_${Date.now().toString(36)}`;
-        if (t === 'orders' && typeof r.createdAt !== 'string') r.createdAt = OLD;
-        if (t === 'expenses' && typeof r.date !== 'string') r.date = OLD.slice(0, 10);
+        if (!r.id) { r.id = `${t}_${i}_${Date.now().toString(36)}`; changed = true; }
+        for (const f of DATE_FIELDS[t]) {
+          const v = r[f];
+          if (typeof v === 'string' && v) continue;
+          /* fallback chain: dusre date fields se, warna purani date */
+          let fill = '';
+          if (typeof v === 'number' && isFinite(v)) fill = new Date(v).toISOString();
+          if (!fill) {
+            for (const alt of DATE_FIELDS[t]) {
+              if (alt !== f && typeof r[alt] === 'string' && r[alt]) { fill = r[alt]; break; }
+            }
+          }
+          if (!fill) fill = (t === 'expenses' && f === 'date') ? OLD.slice(0, 10) : OLD;
+          /* optional fields ko sirf tab bharo jab wo mojood hi na hon aur zaroori na ho */
+          const essential = (f === 'createdAt') || (t === 'expenses' && f === 'date') ||
+                            (t === 'messages' && f === 'receivedAt') ||
+                            (t === 'reviews' && f === 'reviewedAt') ||
+                            (t === 'paymentProofs' && f === 'submittedAt') ||
+                            (t === 'auditLog' && f === 'timestamp');
+          if (!essential && (v === undefined || v === null || v === '')) continue;
+          if (v === undefined || v === null || v === '' || typeof v === 'object' || typeof v === 'number') {
+            r[f] = fill; changed = true;
+          }
+        }
       });
     }
+
+    /* order items bhi (kuch purane records mein array missing) */
+    (Array.isArray(this._data.orders) ? this._data.orders : []).forEach(o => {
+      if (o && !Array.isArray(o.items)) { o.items = []; changed = true; }
+      if (o && typeof o.total !== 'number') { o.total = Number(o.total) || 0; changed = true; }
+    });
+    return changed;
+  },
+
+  /* Explicit repair (routing error ke baad bhi chalta hai) */
+  repairData() {
+    const changed = this.normalizeRecords();
+    try { this.normalizeCounters(); } catch (e) {}
+    if (changed) { try { this.save(); } catch (e) {} }
+    return changed;
   },
 
   /* Raise every counter to at least the highest number already used in the

@@ -42,7 +42,7 @@ function renderInventoryBody() {
     const aLow = (a.stock||0) <= (a.minStock||0);
     const bLow = (b.stock||0) <= (b.minStock||0);
     if (aLow !== bLow) return aLow ? -1 : 1;
-    return a.name.localeCompare(b.name);
+    return SDS(a.name).localeCompare(SDS(b.name));
   });
 
   if (!items.length) {

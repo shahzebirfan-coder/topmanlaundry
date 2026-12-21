@@ -61,7 +61,7 @@ function renderDashboard() {
   const cutoffStr = cutoff.toISOString().slice(0, 10);
   
   const overdueOrders = orders.filter(o => o.status === 'ready' && (o.createdAt || '').slice(0, 10) < cutoffStr);
-  overdueOrders.sort((a,b) => a.createdAt.localeCompare(b.createdAt));
+  overdueOrders.sort((a,b) => SDS(a.createdAt).localeCompare(SDS(b.createdAt)));
 
 
   // === LAST 7 DAYS CHART ===
@@ -90,7 +90,7 @@ function renderDashboard() {
     </div>
   `).join('');
 
-  const recentOrders = [...orders].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,8);
+  const recentOrders = [...orders].sort((a,b)=>SDS(b.createdAt).localeCompare(SDS(a.createdAt))).slice(0,8);
   const recentRows = recentOrders.length ? recentOrders.map(o => {
     const c = DB.get('customers', o.customerId) || { name: 'Walk-in' };
     return `<tr>

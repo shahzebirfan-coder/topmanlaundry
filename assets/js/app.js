@@ -1,6 +1,47 @@
 /* ============================================================
    App router with permission-based access
    ============================================================ */
+/* ===== FRIENDLY ERROR ====================================================
+   Raw "Cannot read properties of undefined" alert ki jagah ek saaf dialog.
+   Client ko technical jargon nahi dikhta, aur ek "Repair & reload" button
+   milta hai jo data theek kar ke page dobara khol deta hai.
+   ====================================================================== */
+function showFriendlyError(err, page) {
+  const msg = String((err && err.message) || err || 'Unknown error');
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55);backdrop-filter:blur(4px);';
+  box.innerHTML = `
+    <div style="background:#fff;border-radius:18px;max-width:430px;width:100%;padding:22px;box-shadow:0 24px 60px rgba(15,23,42,.3);font-family:inherit;">
+      <div style="font-size:34px;line-height:1;margin-bottom:10px;">🛠️</div>
+      <h3 style="margin:0 0 8px;font-size:18px;color:#0f172a;">Page load nahi ho saka</h3>
+      <p style="margin:0 0 14px;font-size:13.5px;color:#475569;line-height:1.6;">
+        Koi purana record data mein kharab hai. Neeche <b>Repair &amp; Reload</b> dabaiye — data theek ho kar
+        page khud khul jayega. Aap ka data delete nahi hota.
+      </p>
+      <div style="background:#f8fafc;border:1px solid #e5e9f2;border-radius:10px;padding:10px;font-size:11.5px;color:#64748b;font-family:ui-monospace,monospace;max-height:90px;overflow:auto;word-break:break-word;">${String(msg).replace(/</g,'&lt;')}</div>
+      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;">
+        <button id="__fxRepair" style="flex:1;min-width:150px;padding:13px;border:none;border-radius:12px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font-weight:800;font-size:14px;cursor:pointer;">🔧 Repair &amp; Reload</button>
+        <button id="__fxClose" style="flex:1;min-width:110px;padding:13px;border:1.5px solid #e5e9f2;border-radius:12px;background:#fff;color:#334155;font-weight:800;font-size:14px;cursor:pointer;">Close</button>
+      </div>
+      <p style="margin:14px 0 0;font-size:11px;color:#94a3b8;">Page: ${String(page || '').replace(/</g,'&lt;')}</p>
+    </div>`;
+  document.body.appendChild(box);
+  box.querySelector('#__fxClose').onclick = () => box.remove();
+  box.querySelector('#__fxRepair').onclick = () => {
+    try { if (typeof DB !== 'undefined' && DB.repairData) DB.repairData(); } catch (e) {}
+    try { location.reload(); } catch (e) { box.remove(); }
+  };
+}
+
+/* Global safety net: koi bhi unhandled error aaye to data ek dafa repair karo
+   (taake agla page load saaf chale) — user ko sirf console mein detail. */
+window.addEventListener('error', function (ev) {
+  try {
+    if (typeof DB !== 'undefined' && DB.repairData) DB.repairData();
+  } catch (e) {}
+  console.error('[global error]', ev && ev.message);
+});
+
 const app = {
   current: 'login',
   go(page) {
@@ -98,8 +139,31 @@ const app = {
         default:                return renderDashboard();
       }
     } catch(err) {
-      console.error('Routing error:', err);
-      alert('Error loading page: ' + err.message);
+      console.error('Routing error:', err, err && err.stack);
+
+      /* ---- AUTO-REPAIR + RETRY (client ka "localeCompare" crash) --------
+         Bohat baar wajah data hoti hai: kisi purane / cloud / portal order
+         ya customer record mein createdAt missing. Page render karte waqt
+         sort crash ho jata tha aur har page par alert aata tha.
+         Yahan hum data repair kar ke page ek dafa dobara render karte hain,
+         is liye client ko error nazar hi nahi aata. */
+      if (!window.__repairRetry) {
+        window.__repairRetry = true;
+        try {
+          var repaired = (typeof DB !== 'undefined' && DB.repairData) ? DB.repairData() : false;
+          if (repaired) console.warn('[auto-repair] data normalized, retrying page:', page);
+          var out = this._go(page);
+          window.__repairRetry = false;
+          return out;
+        } catch (err2) {
+          window.__repairRetry = false;
+          console.error('Routing error (after repair):', err2);
+          err = err2;
+        }
+      }
+
+      if (typeof showFriendlyError === 'function') return showFriendlyError(err, page);
+      alert('Error loading page: ' + (err && err.message ? err.message : err));
     }
 
   }

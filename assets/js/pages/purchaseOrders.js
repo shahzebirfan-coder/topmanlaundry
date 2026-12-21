@@ -60,7 +60,7 @@ function renderPurchaseOrders(initVendorId) {
 }
 
 function filteredPOs() {
-  let list = [...DB.all('purchaseOrders')].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  let list = [...DB.all('purchaseOrders')].sort((a,b)=>SDS(b.createdAt).localeCompare(SDS(a.createdAt)));
   if (poFilter.vendorId !== 'all') list = list.filter(p => p.vendorId === poFilter.vendorId);
   if (poFilter.status !== 'all') list = list.filter(p => p.status === poFilter.status);
   if (poFilter.dateFrom) list = list.filter(p => p.date >= poFilter.dateFrom);

@@ -53,7 +53,7 @@ function renderInbox() {
 }
 
 function renderMessagesTab() {
-  const msgs = [...DB.all('messages')].sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt));
+  const msgs = [...DB.all('messages')].sort((a,b)=>SDS(b.receivedAt).localeCompare(SDS(a.receivedAt)));
   if (!msgs.length) {
     $('#inboxContent').innerHTML = `<div class="card"><div class="empty"><div class="emoji">📭</div><h4>No messages yet</h4></div></div>`;
     return;
@@ -94,7 +94,7 @@ function renderMessagesTab() {
 }
 
 function renderPaymentsTab() {
-  const proofs = [...DB.all('paymentProofs')].sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt));
+  const proofs = [...DB.all('paymentProofs')].sort((a,b)=>SDS(b.submittedAt).localeCompare(SDS(a.submittedAt)));
   if (!proofs.length) {
     $('#inboxContent').innerHTML = `<div class="card"><div class="empty"><div class="emoji">💳</div><h4>No payment proofs yet</h4></div></div>`;
     return;
@@ -154,7 +154,7 @@ function renderPaymentsTab() {
 }
 
 function renderReviewsTab() {
-  const reviews = [...DB.all('reviews')].sort((a,b)=>b.reviewedAt.localeCompare(a.reviewedAt));
+  const reviews = [...DB.all('reviews')].sort((a,b)=>SDS(b.reviewedAt).localeCompare(SDS(a.reviewedAt)));
   if (!reviews.length) {
     $('#inboxContent').innerHTML = `<div class="card"><div class="empty"><div class="emoji">⭐</div><h4>No reviews yet</h4></div></div>`;
     return;

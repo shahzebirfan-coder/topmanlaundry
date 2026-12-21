@@ -47,7 +47,7 @@ function initShortcuts() {
 
     e.preventDefault();
     if (sc.action === 'printLast') {
-      const orders = DB.all('orders').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+      const orders = DB.all('orders').sort((a,b)=>SDS(b.createdAt).localeCompare(SDS(a.createdAt)));
       if (orders[0]) openInvoice(orders[0].id, true);
       else toast('No orders to print','warning');
     } else if (sc.action === 'quickPay') {

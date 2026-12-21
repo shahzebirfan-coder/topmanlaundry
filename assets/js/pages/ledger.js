@@ -66,7 +66,7 @@ function buildLedgerData() {
       orderCount: myOrders.length,
       billed, paid, due,
       lastOrderDate: lastOrder ? lastOrder.createdAt : null,
-      orders: myOrders.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))
+      orders: myOrders.sort((a,b)=>SDS(b.createdAt).localeCompare(SDS(a.createdAt)))
     };
   });
 }
@@ -314,7 +314,7 @@ function openCollectPayment(custId) {
   const c = DB.get('customers', custId);
   const dueOrders = DB.all('orders')
     .filter(o => o.customerId === custId && (o.due||0) > 0)
-    .sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
+    .sort((a,b)=>SDS(a.createdAt).localeCompare(SDS(b.createdAt)));
   const totalDue = dueOrders.reduce((s,o)=>s+(o.due||0),0);
 
   if (totalDue === 0) { toast('No outstanding dues for this customer','warning'); return; }
@@ -420,7 +420,7 @@ function sendDueReminder(custId) {
 
   const dueOrders = DB.all('orders')
     .filter(o => o.customerId === custId && (o.due||0) > 0)
-    .sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
+    .sort((a,b)=>SDS(a.createdAt).localeCompare(SDS(b.createdAt)));
   const totalDue = dueOrders.reduce((s,o)=>s+(o.due||0),0);
   if (totalDue === 0) { toast('Customer has no outstanding dues','warning'); return; }
 

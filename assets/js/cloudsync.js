@@ -566,6 +566,7 @@ const CLOUD = {
     const merged = this.mergeData(DB._data, remoteData);
     this._lastPullChanged = JSON.stringify(merged) !== beforeJson;
     DB._data = merged;
+    try { DB.normalizeRecords(); } catch (e) {}   /* cloud records ke missing date fields repair */
     try { DB.normalizeCounters(); } catch (e) {}
     this._suppressPush = true;
     try { DB.save(); } finally { this._suppressPush = false; }
@@ -651,7 +652,12 @@ const CLOUD = {
     const merged = Object.assign({}, (typeof DB !== 'undefined' ? DB._data : {}) || {}, remote);
     this._suppressPush = true;
     try {
-      if (typeof DB !== 'undefined') { DB._data = merged; DB.save(); }
+      if (typeof DB !== 'undefined') {
+        DB._data = merged;
+        try { DB.normalizeRecords(); } catch (e) {}
+        try { DB.normalizeCounters(); } catch (e) {}
+        DB.save();
+      }
     } finally { this._suppressPush = false; }
     localStorage.setItem(this.LAST_SYNC_KEY, new Date().toISOString());
     return true;
@@ -1155,7 +1161,10 @@ function openCloudSyncManager(prefill) {
         try {
           const remote = await CLOUD.pull();
           if (!remote) { log('No data in cloud yet', 'error'); return; }
-          DB._data = remote; DB.save();
+          DB._data = remote;
+          try { DB.normalizeRecords(); } catch (e) {}
+          try { DB.normalizeCounters(); } catch (e) {}
+          DB.save();
           if (typeof toast === 'function') toast('Pulled from cloud. Reloading…', 'success');
           setTimeout(() => { try { location.reload(); } catch (e) {} }, 1000);
         } catch (e) { log('❌ ' + e.message, 'error'); }

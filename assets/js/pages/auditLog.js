@@ -81,7 +81,7 @@ function renderAuditLog() {
 }
 
 function filteredAudit() {
-  const all = [...DB.all('auditLog')].sort((a,b)=>b.timestamp.localeCompare(a.timestamp));
+  const all = [...DB.all('auditLog')].sort((a,b)=>SDS(b.timestamp).localeCompare(SDS(a.timestamp)));
   return all.filter(e => {
     const d = e.timestamp.slice(0,10);
     if (auditFilter.dateFrom && d < auditFilter.dateFrom) return false;

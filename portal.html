@@ -928,7 +928,7 @@
   <!-- Locked portal payment details (must load before db.js) -->
   <script src="assets/js/portal-payments.js?v=20261104.6"></script>
   <script src="assets/js/it-owner.js?v=20261104.5"></script>
-  <script src="assets/js/db.js?v=20261104.31"></script>
+  <script src="assets/js/db.js?v=20261104.34"></script>
   <script src="assets/js/utils.js?v=20261104.17"></script>
   <script src="assets/js/holiday-themes.js?v=20261104.15"></script>
   <script src="assets/js/portal-helpers.js?v=20261104.17"></script>
@@ -1522,7 +1522,7 @@
 
     function renderOrders(orders, c) {
       orders.forEach(o => { if (typeof getCalculatedStatus === 'function') o.status = getCalculatedStatus(o); });
-      orders.sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+      orders.sort((a,b) => SDS(b.createdAt).localeCompare(SDS(a.createdAt)));
       try { maybeCelebrateReadyOrders(orders); } catch(e){}
       const totalDue = orders.reduce((s,o)=>s+(o.due||0),0);
       const totalSpent = orders.reduce((s,o)=>s+(o.total||0),0);

@@ -1,6 +1,91 @@
 /* ===================== ORDERS / INVOICES ===================== */
 let ordersFilter = { status:'all', search:'', dateFrom:'', dateTo:'', payment:'all' };
 
+/* ===== SUMMARY PERIOD (client request) ==============================
+   Pehle summary cards ALL-TIME totals dikhate thay (939 invoices…), jo client
+   ke liye confusing tha. Ab default CURRENT MONTH hai, aur side ke dropdown se
+   Today / This Month / Last Month / Last 6 Months / This Year / Custom / All
+   Time chuna ja sakta hai — summary cards aur neeche ki list dono usi period
+   par chalti hain.
+   ================================================================== */
+const ORDERS_PERIOD_KEY = 'mrOrdersPeriod';
+function ordersPeriodGet() {
+  try { return localStorage.getItem(ORDERS_PERIOD_KEY) || 'month'; } catch (e) { return 'month'; }
+}
+function ordersPeriodSet(v) {
+  try { localStorage.setItem(ORDERS_PERIOD_KEY, v); } catch (e) {}
+}
+
+/* local (device) date → YYYY-MM-DD — UTC shift se bachne ke liye */
+function localDay(d = new Date()) {
+  const p2 = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+}
+function monthStart(d = new Date(), back = 0) {
+  return new Date(d.getFullYear(), d.getMonth() - back, 1);
+}
+
+/* period key → { from, to, label }  ('' = no bound) */
+function ordersPeriodRange(key) {
+  const now = new Date();
+  const t = localDay(now);
+  switch (key) {
+    case 'today':     return { from: t, to: t, label: 'Today' };
+    case 'month':     return { from: localDay(monthStart(now, 0)), to: t, label: 'This Month' };
+    case 'lastMonth': {
+      const s = monthStart(now, 1);
+      const e = new Date(now.getFullYear(), now.getMonth(), 0);
+      return { from: localDay(s), to: localDay(e), label: 'Last Month' };
+    }
+    case '6m':        return { from: localDay(monthStart(now, 5)), to: t, label: 'Last 6 Months' };
+    case 'year':      return { from: `${now.getFullYear()}-01-01`, to: t, label: 'This Year ' + now.getFullYear() };
+    case 'all':       return { from: '', to: '', label: 'All Time' };
+    default:          return null;   /* custom */
+  }
+}
+
+/* preset lagao (custom chhod kar) */
+function applyOrdersPeriod(key, rerender) {
+  ordersPeriodSet(key);
+  const r = ordersPeriodRange(key);
+  if (r) { ordersFilter.dateFrom = r.from; ordersFilter.dateTo = r.to; }
+  if (rerender) renderOrders();
+}
+
+/* dropdown + range text */
+function ordersPeriodLabel() {
+  const key = ordersPeriodGet();
+  const r = ordersPeriodRange(key);
+  if (!r) {
+    const f = ordersFilter.dateFrom ? fmtDateShort(ordersFilter.dateFrom) : '…';
+    const t2 = ordersFilter.dateTo ? fmtDateShort(ordersFilter.dateTo) : '…';
+    return `Custom · ${f} – ${t2}`;
+  }
+  if (key === 'all') return 'All Time';
+  const f = ordersFilter.dateFrom ? fmtDateShort(ordersFilter.dateFrom) : '';
+  const t2 = ordersFilter.dateTo ? fmtDateShort(ordersFilter.dateTo) : '';
+  return `${r.label} · ${f} – ${t2}`;
+}
+
+function ordersPeriodBarHTML() {
+  const key = ordersPeriodGet();
+  const opt = (v, label) => `<option value="${v}"${key === v ? ' selected' : ''}>${label}</option>`;
+  return `
+    <div class="period-bar">
+      <div class="period-chip">🗓️ <b>Summary period</b></div>
+      <select id="oPeriod" title="Summary aur list ka period">
+        ${opt('today', 'Today')}
+        ${opt('month', 'This Month')}
+        ${opt('lastMonth', 'Last Month')}
+        ${opt('6m', 'Last 6 Months')}
+        ${opt('year', 'This Year')}
+        ${opt('all', 'All Time')}
+        ${opt('custom', 'Custom dates (neeche From/To)')}
+      </select>
+      <span class="period-range" id="oPeriodRange">${escapeHtml(ordersPeriodLabel())}</span>
+    </div>`;
+}
+
 /* ------------------------------------------------------------
    AMOUNT PRIVACY on Orders page
    Total / Collected / Due amounts default par BLUR rehte hain.
@@ -19,6 +104,10 @@ function pq(html) {
 }
 
 function renderOrders() {
+  /* preset period → date bounds set karo (custom ho to user ke dates rakho) */
+  const _pr = ordersPeriodRange(ordersPeriodGet());
+  if (_pr) { ordersFilter.dateFrom = _pr.from; ordersFilter.dateTo = _pr.to; }
+
   const content = `
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <h1 class="page-title" style="margin:0;">📦 ${t('ord.title')}</h1>
@@ -50,14 +139,13 @@ function renderOrders() {
       <div class="filter-bar">
         <label style="display:flex;align-items:center;gap:6px;">${t('ord.from')} <input type="date" id="oFrom" value="${ordersFilter.dateFrom}"/></label>
         <label style="display:flex;align-items:center;gap:6px;">${t('ord.to')} <input type="date" id="oTo" value="${ordersFilter.dateTo}"/></label>
-        <button class="btn btn-secondary btn-sm" id="oToday">${t('ord.today')}</button>
-        <button class="btn btn-secondary btn-sm" id="oWeek">${t('ord.last7')}</button>
-        <button class="btn btn-secondary btn-sm" id="oMonth">${t('ord.thisMonth')}</button>
         <button class="btn btn-ghost btn-sm" id="oClear">${t('ord.clearAll')}</button>
         <button class="btn btn-success" id="oQuickPay" style="margin-left:auto;">${t('ord.quickReceive')}</button>
         <button class="btn btn-primary" data-page="pos">${t('ord.newSale')}</button>
       </div>
     </div>
+
+    ${ordersPeriodBarHTML()}
 
     <div id="ordersSummary"></div>
 
@@ -80,12 +168,18 @@ function renderOrders() {
   $('#oSearch').oninput  = e => { ordersFilter.search = e.target.value; renderOrdersBody(); };
   $('#oStatus').onchange = e => { ordersFilter.status = e.target.value; renderOrdersBody(); };
   $('#oPayment').onchange= e => { ordersFilter.payment = e.target.value; renderOrdersBody(); };
-  $('#oFrom').onchange   = e => { ordersFilter.dateFrom = e.target.value; renderOrdersBody(); };
-  $('#oTo').onchange     = e => { ordersFilter.dateTo = e.target.value; renderOrdersBody(); };
-  $('#oToday').onclick   = () => { ordersFilter.dateFrom = ordersFilter.dateTo = isoDay(); renderOrders(); };
-  $('#oWeek').onclick    = () => { const d=new Date(); d.setDate(d.getDate()-6); ordersFilter.dateFrom = isoDay(d); ordersFilter.dateTo = isoDay(); renderOrders(); };
-  $('#oMonth').onclick   = () => { const d=new Date(); ordersFilter.dateFrom = isoDay(new Date(d.getFullYear(),d.getMonth(),1)); ordersFilter.dateTo = isoDay(); renderOrders(); };
-  $('#oClear').onclick   = () => { ordersFilter = { status:'all', search:'', dateFrom:'', dateTo:'', payment:'all' }; renderOrders(); };
+  /* From/To manually badla → period "Custom" */
+  $('#oFrom').onchange   = e => { ordersFilter.dateFrom = e.target.value; ordersPeriodSet('custom'); renderOrders(); };
+  $('#oTo').onchange     = e => { ordersFilter.dateTo = e.target.value; ordersPeriodSet('custom'); renderOrders(); };
+  const per = $('#oPeriod');
+  if (per) per.onchange = e => applyOrdersPeriod(e.target.value, true);
+  $('#oClear').onclick   = () => {
+    ordersPeriodSet('month');
+    ordersFilter = { status:'all', search:'', dateFrom:'', dateTo:'', payment:'all' };
+    const r = ordersPeriodRange('month');
+    ordersFilter.dateFrom = r.from; ordersFilter.dateTo = r.to;
+    renderOrders();
+  };
   $('#oQuickPay').onclick = () => openQuickPay();
 
   // Set status/payment dropdowns to current value
@@ -154,9 +248,17 @@ function renderOrdersBody() {
   const totalRevenue = filtered.reduce((s,o)=>s+(o.total||0),0);
   const totalPaid = filtered.reduce((s,o)=>s+(o.paid||0),0);
   const totalDue = filtered.reduce((s,o)=>s+(o.due||0),0);
+  const _periodKey = ordersPeriodGet();
+  const _periodLbl = (_periodKey === 'all') ? 'All Time'
+    : ordersPeriodRange(_periodKey) ? ordersPeriodRange(_periodKey).label : 'Custom';
+  const _sub = (_periodKey === 'all') ? 'all records'
+    : `${ordersFilter.dateFrom ? fmtDateShort(ordersFilter.dateFrom) : '…'} – ${ordersFilter.dateTo ? fmtDateShort(ordersFilter.dateTo) : '…'}`;
+  const rangeEl = document.getElementById('oPeriodRange');
+  if (rangeEl) rangeEl.textContent = ordersPeriodLabel();
+
   $('#ordersSummary').innerHTML = `
     <div class="grid-stats" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:14px;">
-      <div class="stat-card"><div class="ic b1">🧾</div><div><div class="lbl">Showing</div><div class="val">${filtered.length} invoices</div></div></div>
+      <div class="stat-card"><div class="ic b1">🧾</div><div><div class="lbl">Showing · ${escapeHtml(_periodLbl)}</div><div class="val">${filtered.length} invoices</div><div class="lbl" style="font-size:10.5px;margin-top:2px;color:var(--text-soft);text-transform:none;letter-spacing:0;">${_sub}</div></div></div>
       <div class="stat-card"><div class="ic b2">💰</div><div><div class="lbl">${t('ord.total')}</div><div class="val">${pcCard(fmtMoney(totalRevenue))}</div></div></div>
       <div class="stat-card"><div class="ic b3">✅</div><div><div class="lbl">${t('ord.collected')}</div><div class="val">${pcCard(fmtMoney(totalPaid))}</div></div></div>
       <div class="stat-card"><div class="ic b4">⏰</div><div><div class="lbl">${t('ord.outstandingDue')}</div><div class="val" style="color:var(--danger);">${pcCard(fmtMoney(totalDue))}</div></div></div>

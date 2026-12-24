@@ -1452,3 +1452,37 @@ html[data-theme="dark"] .modal-x { background: var(--surface-alt); color: var(--
   .modal-discard { flex-direction: column; align-items: stretch; margin: 16px -16px -20px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
   .modal-discard-actions { justify-content: flex-end; }
 }
+
+/* ===== ORDERS — SUMMARY PERIOD BAR (client request) =====================
+   Summary cards ka period chunne ke liye (default: This Month).
+   ===================================================================== */
+.period-bar{
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  background:linear-gradient(135deg,#f5f7ff,#eef2ff);
+  border:1px solid #e3e8f7; border-radius:14px;
+  padding:10px 14px; margin:0 0 12px;
+}
+.period-chip{
+  font-size:12.5px; font-weight:800; color:#3730a3;
+  background:#fff; border:1px solid #e0e7ff; border-radius:999px;
+  padding:5px 12px; white-space:nowrap;
+}
+.period-bar select{
+  height:36px; border-radius:10px; border:1.5px solid #dbe3f5;
+  background:#fff; color:var(--text); font-weight:800; font-size:13px;
+  padding:0 32px 0 12px; cursor:pointer;
+  appearance:none; -webkit-appearance:none;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat:no-repeat; background-position:right 10px center;
+}
+.period-bar select:focus{ outline:none; border-color:#6366f1; box-shadow:0 0 0 3px rgba(99,102,241,.15); }
+.period-range{
+  margin-left:auto; font-size:12px; font-weight:800; color:#4338ca;
+  background:#fff; border:1px dashed #c7d2fe; border-radius:999px; padding:5px 12px;
+  white-space:nowrap;
+}
+@media (max-width:640px){
+  .period-bar{ padding:9px 10px; gap:8px; }
+  .period-range{ margin-left:0; width:100%; text-align:center; }
+  .period-bar select{ flex:1; }
+}

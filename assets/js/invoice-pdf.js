@@ -1,37 +1,47 @@
 /* ============================================================
-   INVOICE PDF  —  Colour, professional invoice generator
+   INVOICE PDF  —  Brand invoice (TOPMAN LAUNDRY look)
    ------------------------------------------------------------
    • Koi internet / CDN library nahi (offline-first, PWA safe)
    • Asli .pdf file banati hai (Base-14 Helvetica, WinAnsi)
-   • A4 portrait, brand-colour header, table, totals, PAID badge
+   • Brand logo ASLI IMAGE ke tor par embed hota hai (JPEG / DCTDecode)
+   • A4 portrait: white brand header + logo, colour stripe, cards,
+     zebra items table, totals, PAID / PARTLY / UNPAID pill
    • Mobile par Web Share API se WhatsApp ko seedha PDF attach
-     hoti hai; desktop par PDF download + wa.me fallback.
 
    PUBLIC API
-     window.InvoicePDF.build(order, customer, settings) -> {blob, filename, bytes}
-     window.InvoicePDF.buildBlob(order, customer, settings) -> Blob
-     window.InvoicePDF.download(order, customer, settings) -> filename
-     window.InvoicePDF.share(order, customer, settings, text) -> Promise<bool>
-     window.InvoicePDF.canShareFiles() -> bool
+     InvoicePDF.build(order, customer, settings) -> {blob, filename, bytes}
+     InvoicePDF.buildBlob(order, customer, settings) -> Blob
+     InvoicePDF.download(order, customer, settings) -> filename
+     InvoicePDF.share(order, customer, settings, text) -> Promise<bool>
+     InvoicePDF.canShareFiles() -> bool
+     InvoicePDF.ensureLogo(settings) -> Promise   (logo ready karta hai)
+     InvoicePDF.warmLogo(settings)                (fire & forget)
    ============================================================ */
 
 (function () {
 
-  /* ---------- brand palette (colour copy for customer) ---------- */
+  /* ---------- brand palette (TOPMAN logo se liya gaya) ---------- */
   var C = {
-    brand:      [0.043, 0.231, 0.478], // #0B3B7A deep blue
-    brandDark:  [0.024, 0.145, 0.318], // #062451
-    gold:       [0.961, 0.702, 0.008], // #F5B301
-    teal:       [0.043, 0.478, 0.541], // #0B7A8A
-    ink:        [0.106, 0.129, 0.176], // #1B212D
-    inkSoft:    [0.361, 0.404, 0.475],
-    line:       [0.812, 0.847, 0.886],
-    tint:       [0.952, 0.965, 0.980], // #F3F6FA row tint
-    panel:      [0.933, 0.949, 0.969], // #EEF2F7
+    ink:        [0.106, 0.082, 0.251], // #1B1540
+    inkSoft:    [0.404, 0.384, 0.510], // #676282
+    brand:      [0.157, 0.094, 0.400], // #281866  deep violet
+    brand2:     [0.345, 0.157, 0.663], // #5828A9
+    violet:     [0.545, 0.361, 0.965], // #8B5CF6
+    coral:      [0.957, 0.247, 0.369], // #F43F5E
+    gold:       [0.965, 0.702, 0.102], // #F6B31A
+    teal:       [0.051, 0.580, 0.533], // #0D9488
+    inkOnTint:  [0.180, 0.137, 0.380],
+    line:       [0.902, 0.890, 0.957], // #E6E3F4
+    tint:       [0.980, 0.976, 1.000], // zebra row
+    panel:      [0.969, 0.961, 0.996], // #F7F5FE
+    panelLine:  [0.914, 0.898, 0.984],
     white:      [1, 1, 1],
-    green:      [0.086, 0.639, 0.290], // #16A34A paid
-    amber:      [0.851, 0.467, 0.024], // #D97706 partial
-    red:        [0.863, 0.149, 0.149]  // #DC2626 unpaid
+    green:      [0.055, 0.596, 0.290], // #0E9849
+    greenBg:    [0.918, 0.988, 0.949],
+    amber:      [0.851, 0.467, 0.024], // #D97706
+    amberBg:    [0.996, 0.973, 0.902],
+    red:        [0.827, 0.118, 0.239], // #D31E3D
+    redBg:      [0.996, 0.945, 0.949]
   };
 
   var PAGE_W = 595.28, PAGE_H = 841.89;
@@ -45,7 +55,7 @@
     '[': 278, '\\': 278, ']': 278, '^': 469, '_': 556, '`': 333, '{': 334, '|': 260, '}': 334, '~': 584 };
   var W_BOLD = { ' ': 278, '!': 333, '"': 474, '#': 556, '$': 556, '%': 889, '&': 722, "'": 238,
     '(': 333, ')': 333, '*': 389, '+': 584, ',': 278, '-': 333, '.': 278, '/': 278,
-    ':': 333, ';': 333, '<': 584, '=': 584, '>': 584, '?': 611, '@': 975,
+    ':': 333, ';': 333, '<': 584, '=': 584, '>': 611, '?': 611, '@': 975,
     '[': 333, '\\': 278, ']': 333, '^': 584, '_': 556, '`': 333, '{': 389, '|': 280, '}': 389, '~': 584 };
 
   function fillWidths(tbl, kind) {
@@ -113,11 +123,89 @@
   }
 
   /* ============================================================
-     Minimal PDF writer (single/multi page, colour, Helvetica)
+     Brand logo (canvas → JPEG → PDF image)
+     ============================================================ */
+  var LOGO = null;                       // { src, bin, w, h }
+  var LOGO_KEY = 'mrInvoiceLogo_v3';
+
+  function b64ToBin(b64) {
+    var bin = '';
+    try {
+      var raw = (typeof atob === 'function') ? atob(b64) : '';
+      for (var i = 0; i < raw.length; i++) bin += raw.charAt(i);
+    } catch (e) { return ''; }
+    return bin;
+  }
+
+  function logoFromCache(src) {
+    try {
+      var raw = localStorage.getItem(LOGO_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || o.src !== src || !o.data) return null;
+      return { src: src, bin: b64ToBin(o.data), w: o.w || 240, h: o.h || 240 };
+    } catch (e) { return null; }
+  }
+
+  function logoToCache(src, data, w, h) {
+    try { localStorage.setItem(LOGO_KEY, JSON.stringify({ src: src, data: data, w: w, h: h })); } catch (e) {}
+  }
+
+  function logoSrcFor(settings) {
+    var s = settings || {};
+    if (typeof brandLogoSrc === 'function') {
+      try { return brandLogoSrc(s); } catch (e) {}
+    }
+    return (s.logoImage || 'assets/img/logo-topman.png');
+  }
+
+  /* Logo ko PDF ke liye taiyar karo (ek dafa; phir cache) */
+  function ensureLogo(settings) {
+    var src = logoSrcFor(settings);
+    if (LOGO && LOGO.src === src && LOGO.bin) return Promise.resolve(LOGO);
+    var cached = logoFromCache(src);
+    if (cached && cached.bin) { LOGO = cached; return Promise.resolve(LOGO); }
+    if (typeof document === 'undefined' || !document.createElement) return Promise.resolve(null);
+
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        try {
+          var SZ = 260;
+          var cv = document.createElement('canvas');
+          cv.width = SZ; cv.height = SZ;
+          var ctx = cv.getContext('2d');
+          /* safed background (JPEG mein transparency ka masla na ho) */
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, SZ, SZ);
+          var r = Math.min(SZ / img.width, SZ / img.height);
+          var w = img.width * r, h = img.height * r;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, (SZ - w) / 2, (SZ - h) / 2, w, h);
+          var data = cv.toDataURL('image/jpeg', 0.94).split(',')[1];
+          var obj = { src: src, bin: b64ToBin(data), w: SZ, h: SZ };
+          if (!obj.bin) return resolve(null);
+          LOGO = obj;
+          logoToCache(src, data, SZ, SZ);
+          resolve(obj);
+        } catch (e) { resolve(null); }
+      };
+      img.onerror = function () { resolve(null); };
+      img.src = src;
+    });
+  }
+  function getLogo() { return (LOGO && LOGO.bin) ? LOGO : null; }
+  function warmLogo(settings) { try { ensureLogo(settings); } catch (e) {} }
+
+  /* ============================================================
+     Minimal PDF writer (single/multi page, colour, Helvetica, images)
      ============================================================ */
   function Doc() {
     this.pages = [];      // array of content-stream strings
     this.cur = null;
+    this.images = [];     // JPEG images to embed
   }
 
   Doc.prototype.newPage = function () {
@@ -133,32 +221,40 @@
     return [c[0].toFixed(3), c[1].toFixed(3), c[2].toFixed(3)].join(' ') + ' ' + op + '\n';
   };
 
+  /* rounded-rect path (no fill) — top-left origin */
+  Doc.prototype._rpath = function (x, y, w, h, radius) {
+    var r = Math.min(radius, w / 2, h / 2), k = 0.5523 * r;
+    var x2 = x + w, y2 = y + h;
+    var s = '';
+    s += (x + r).toFixed(2) + ' ' + ty(y) + ' m\n';
+    s += (x2 - r).toFixed(2) + ' ' + ty(y) + ' l\n';
+    s += (x2 - r + k).toFixed(2) + ' ' + ty(y) + ' ' + x2.toFixed(2) + ' ' + ty(y + r - k) + ' ' + x2.toFixed(2) + ' ' + ty(y + r) + ' c\n';
+    s += x2.toFixed(2) + ' ' + ty(y2 - r) + ' l\n';
+    s += x2.toFixed(2) + ' ' + ty(y2 - r + k) + ' ' + (x2 - r + k).toFixed(2) + ' ' + ty(y2) + ' ' + (x2 - r).toFixed(2) + ' ' + ty(y2) + ' c\n';
+    s += (x + r).toFixed(2) + ' ' + ty(y2) + ' l\n';
+    s += (x + r - k).toFixed(2) + ' ' + ty(y2) + ' ' + x.toFixed(2) + ' ' + ty(y2 - r + k) + ' ' + x.toFixed(2) + ' ' + ty(y2 - r) + ' c\n';
+    s += x.toFixed(2) + ' ' + ty(y + r) + ' l\n';
+    s += x.toFixed(2) + ' ' + ty(y + r - k) + ' ' + (x + r - k).toFixed(2) + ' ' + ty(y) + ' ' + (x + r).toFixed(2) + ' ' + ty(y) + ' c\n';
+    return s;
+  };
+
   /* filled rectangle: x,y = top-left */
   Doc.prototype.rect = function (x, y, w, h, color, radius) {
     var s = this._col(color || C.ink, 'rg');
-    if (radius) {
-      var r = Math.min(radius, w / 2, h / 2), k = 0.5523 * r;
-      var x2 = x + w, y2 = y + h;
-      s += r.toFixed(2) + ' ' + r.toFixed(2) + ' ' + (x + r) +' '+ ty(y) + ' m\n';
-      // build rounded rect path using beziers (top-left origin converted)
-      s = this._col(color, 'rg');
-      s += (x + r).toFixed(2) + ' ' + ty(y) + ' m\n';
-      s += (x2 - r).toFixed(2) + ' ' + ty(y) + ' l\n';
-      s += (x2 - r + k).toFixed(2) + ' ' + ty(y) + ' ' + (x2) + ' ' + (ty(y) - r + k).toFixed(2) + ' ' + x2.toFixed(2) + ' ' + ty(y + r).toFixed(2) + ' c\n';
-      s += x2.toFixed(2) + ' ' + ty(y2 - r).toFixed(2) + ' l\n';
-      s += x2.toFixed(2) + ' ' + (ty(y2 - r) - k).toFixed(2) + ' ' + (x2 - r + k).toFixed(2) + ' ' + ty(y2).toFixed(2) + ' ' + (x2 - r).toFixed(2) + ' ' + ty(y2).toFixed(2) + ' c\n';
-      s += (x + r).toFixed(2) + ' ' + ty(y2).toFixed(2) + ' l\n';
-      s += (x + r - k).toFixed(2) + ' ' + ty(y2).toFixed(2) + ' ' + x.toFixed(2) + ' ' + (ty(y2 - r) + k).toFixed(2) + ' ' + x.toFixed(2) + ' ' + ty(y2 - r).toFixed(2) + ' c\n';
-      s += x.toFixed(2) + ' ' + ty(y + r).toFixed(2) + ' l\n';
-      s += x.toFixed(2) + ' ' + (ty(y + r) - k).toFixed(2) + ' ' + (x + r - k).toFixed(2) + ' ' + ty(y).toFixed(2) + ' ' + (x + r).toFixed(2) + ' ' + ty(y).toFixed(2) + ' c\n';
-      s += 'f\n';
-    } else {
-      s += x.toFixed(2) + ' ' + ty(y + h).toFixed(2) + ' ' + w.toFixed(2) + ' ' + h.toFixed(2) + ' re f\n';
-    }
+    if (radius) s += this._rpath(x, y, w, h, radius) + 'f\n';
+    else s += x.toFixed(2) + ' ' + ty(y + h).toFixed(2) + ' ' + w.toFixed(2) + ' ' + h.toFixed(2) + ' re f\n';
     this.cur.push(s);
   };
 
-  /* circle (for the brand monogram) */
+  /* outlined rounded rect */
+  Doc.prototype.strokeRect = function (x, y, w, h, color, width, radius) {
+    var s = this._col(color || C.line, 'RG');
+    s += (width || 1).toFixed(2) + ' w\n';
+    s += this._rpath(x, y, w, h, radius || 0) + 'S\n';
+    this.cur.push(s);
+  };
+
+  /* circle */
   Doc.prototype.circle = function (cx, cy, r, color) {
     var k = 0.5523 * r, y = ty(cy);
     var s = this._col(color, 'rg');
@@ -177,6 +273,20 @@
     this.cur.push(s);
   };
 
+  /* ---------- image (JPEG) ---------- */
+  Doc.prototype.image = function (img, x, y, w, h, radius) {
+    if (!img || !img.bin) return false;
+    if (this.images.indexOf(img) === -1) this.images.push(img);
+    var idx = this.images.indexOf(img);
+    var nm = 'Im' + idx;
+    var s = 'q\n';
+    if (radius) s += this._rpath(x, y, w, h, radius) + 'W n\n';
+    s += w.toFixed(2) + ' 0 0 ' + h.toFixed(2) + ' ' + x.toFixed(2) + ' ' + ty(y + h).toFixed(2) + ' cm\n';
+    s += '/' + nm + ' Do\nQ\n';
+    this.cur.push(s);
+    return true;
+  };
+
   /* text: align = left | right | center ; baseline at y (top-left origin) */
   Doc.prototype.text = function (str, x, y, opt) {
     opt = opt || {};
@@ -190,27 +300,15 @@
     var px = x;
     if (opt.align === 'right') px = x - w;
     else if (opt.align === 'center') px = x - w / 2;
-    if (track) {
-      /* letter-spacing emulation for small caps labels */
-      var s2 = this._col(opt.color || C.ink, 'rg');
-      var cx2 = px, i;
-      var any = false;
-      for (i = 0; i < txt.length; i++) {
-        if (txt.charAt(i) === ' ') { cx2 += textWidth(' ', size, bold) + track * size; continue; }
-        s2 += 'BT ' + font + ' ' + size + ' Tf ' + cx2.toFixed(2) + ' ' + ty(y).toFixed(2) + ' Td (' + esc(txt.charAt(i)) + ') Tj ET\n';
-        cx2 += textWidth(txt.charAt(i), size, bold) + track * size;
-        any = true;
-      }
-      if (any) this.cur.push(s2);
-      return w;
-    }
+    /* tracking ko PDF ke Tc (character spacing) se karo — text ek hi
+       Tj string rehta hai, is liye copy/search/extract sab theek chalta hai */
     var s = this._col(opt.color || C.ink, 'rg');
-    s += 'BT ' + font + ' ' + size + ' Tf ' + px.toFixed(2) + ' ' + ty(y).toFixed(2) + ' Td (' + esc(txt) + ') Tj ET\n';
+    s += 'BT ' + font + ' ' + size + ' Tf ' + (track ? track.toFixed(3) : '0') + ' Tc '
+       + px.toFixed(2) + ' ' + ty(y).toFixed(2) + ' Td (' + esc(txt) + ') Tj 0 Tc ET\n';
     this.cur.push(s);
     return w;
   };
 
-  /* truncate text with ellipsis to fit width */
   Doc.prototype.fit = function (str, maxW, size, bold) {
     var txt = clean(str);
     if (textWidth(txt, size, bold) <= maxW) return txt;
@@ -218,7 +316,6 @@
     return txt + '...';
   };
 
-  /* wrap into lines */
   Doc.prototype.wrap = function (str, maxW, size, bold) {
     var words = clean(str).split(/\s+/), lines = [], line = '';
     for (var i = 0; i < words.length; i++) {
@@ -235,6 +332,8 @@
     var objs = [];
     var pageCount = this.pages.length;
     var firstPage = 5;                                  // 1..4 = catalog/pages/fonts
+    var imgs = this.images || [];
+    var imgStart = firstPage + pageCount * 2;           // images baad mein
     var kids = [];
     var i;
     for (i = 0; i < pageCount; i++) kids.push((firstPage + i * 2) + ' 0 R');
@@ -244,10 +343,25 @@
     objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
 
+    var xobj = '';
+    if (imgs.length) {
+      var parts = [];
+      for (i = 0; i < imgs.length; i++) parts.push('/Im' + i + ' ' + (imgStart + i) + ' 0 R');
+      xobj = ' /XObject << ' + parts.join(' ') + ' >>';
+    }
+
     for (i = 0; i < pageCount; i++) {
       var content = this.pages[i].join('');
-      objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PAGE_W + ' ' + PAGE_H + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /ProcSet [/PDF /Text] >> /Contents ' + (firstPage + i * 2 + 1) + ' 0 R >>');
+      objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PAGE_W + ' ' + PAGE_H + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>' + xobj + ' /ProcSet [/PDF /Text /ImageC /ImageB] >> /Contents ' + (firstPage + i * 2 + 1) + ' 0 R >>');
       objs.push('<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream');
+    }
+
+    /* image XObjects */
+    for (i = 0; i < imgs.length; i++) {
+      var im = imgs[i];
+      objs.push('<< /Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.bin.length + ' >>\nstream\n' +
+        im.bin + '\nendstream');
     }
 
     var out = '%PDF-1.4\n';
@@ -272,47 +386,79 @@
      THE INVOICE DESIGN
      ============================================================ */
   function initials(name) {
-    var parts = clean(name || 'ML').replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/);
-    if (!parts.length) return 'ML';
+    var parts = clean(name || 'TL').replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/);
+    if (!parts.length) return 'TL';
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
   }
 
-  function renderPageHeader(doc, s, first) {
-    /* deep-blue band + gold accent */
-    doc.rect(0, 0, PAGE_W, 118, C.brand);
-    doc.rect(0, 112, PAGE_W, 6, C.gold);
-    doc.rect(0, 0, PAGE_W, 4, C.brandDark);
+  var STRIPE = function () { return [C.brand, C.brand2, C.violet, C.coral, C.gold, C.teal]; };
 
-    /* monogram */
-    doc.circle(M + 30, first ? 60 : 56, 27, C.gold);
-    doc.text(initials(s.shopName), M + 30, (first ? 60 : 56) + 7.5, { size: 20, bold: true, color: C.brandDark, align: 'center' });
-
-    doc.text(s.shopName || 'Mr Laundry', M + 70, first ? 52 : 48, { size: 23, bold: true, color: C.white });
-    doc.text(s.tagline || 'Laundry & Dry Cleaning', M + 70, first ? 70 : 66, { size: 9.5, color: [0.78, 0.87, 0.97] });
-
-    /* right side contact block */
-    var rx = PAGE_W - M;
-    doc.text(s.phone || '', rx, first ? 44 : 40, { size: 10, bold: true, color: C.white, align: 'right' });
-    var lines = doc.wrap(s.address || '', 240, 8.5, false).slice(0, 2);
-    for (var i = 0; i < lines.length; i++) {
-      doc.text(lines[i], rx, (first ? 58 : 54) + i * 11, { size: 8.5, color: [0.80, 0.88, 0.97], align: 'right' });
-    }
+  function drawStripe(doc, y, h) {
+    var cols = STRIPE(), sw = PAGE_W / cols.length;
+    for (var i = 0; i < cols.length; i++) doc.rect(i * sw, y, sw + 0.4, h, cols[i]);
   }
 
+  /* ---------- header: white, logo + shop identity + stripe ---------- */
+  function renderPageHeader(doc, s, first) {
+    var H = first ? 126 : 104;
+    doc.rect(0, 0, PAGE_W, H, C.white);
+
+    var LS = first ? 62 : 46;
+    var lx = M, ly = first ? 26 : 18;
+
+    var logo = getLogo();
+    if (logo && logo.bin) {
+      doc.rect(lx, ly, LS, LS, C.white, 12);
+      doc.image(logo, lx, ly, LS, LS, 12);
+      doc.strokeRect(lx, ly, LS, LS, C.line, 0.8, 12);
+    } else {
+      /* last-resort monogram (logo load na ho paye to) */
+      doc.rect(lx, ly, LS, LS, C.brand, 12);
+      doc.text(initials(s.shopName), lx + LS / 2, ly + LS / 2 + 7, { size: first ? 19 : 15, bold: true, color: C.white, align: 'center' });
+    }
+
+    var tx = lx + LS + 15;
+    doc.text(doc.fit(s.shopName || 'TOPMAN LAUNDRY', CW - LS - 190, first ? 22 : 17, true),
+      tx, ly + (first ? 20 : 16), { size: first ? 21 : 15, bold: true, color: C.ink });
+    doc.text(doc.fit(s.tagline || 'Laundry & Dry Cleaning', CW - LS - 190, 9, false),
+      tx, ly + (first ? 37 : 30), { size: first ? 9.5 : 8, color: C.inkSoft });
+    if (first && s.address) {
+      var addrLines = doc.wrap(s.address, CW - LS - 205, 7.8, false).slice(0, 2);
+      for (var ai = 0; ai < addrLines.length; ai++) {
+        doc.text(addrLines[ai], tx, ly + 50 + ai * 9.5, { size: 7.8, color: C.inkSoft });
+      }
+    }
+
+    /* right column: phone + email/site */
+    var rx = PAGE_W - M;
+    doc.text(s.phone || '', rx, ly + (first ? 20 : 15), { size: first ? 12 : 9.5, bold: true, color: C.brand, align: 'right' });
+    /* Facebook page invoice par nahi dikhana (client request) */
+    if (first) doc.text('INVOICE COPY', rx, ly + 37, { size: 7.5, bold: true, color: C.inkSoft, align: 'right', tracking: 1.2 });
+
+    drawStripe(doc, H - 6, 6);
+    return H;
+  }
+
+  /* ---------- footer: light, brand stripe, no duplicate line ---------- */
   function renderPageFooter(doc, s, pageNo, totalPages) {
-    doc.rect(0, PAGE_H - 40, PAGE_W, 40, C.brand);
-    doc.rect(0, PAGE_H - 40, PAGE_W, 3, C.gold);
-    doc.text('Thank you for choosing ' + (s.shopName || 'Mr Laundry') + '!', M, PAGE_H - 20, { size: 10, bold: true, color: C.white });
-    doc.text((s.invoiceFooter || 'Please collect your articles within 30 days.') , M, PAGE_H - 8, { size: 7.5, color: [0.80, 0.88, 0.97] });
-    doc.text('Page ' + pageNo + ' / ' + totalPages, PAGE_W - M, PAGE_H - 20, { size: 8, color: [0.80, 0.88, 0.97], align: 'right' });
+    var y = PAGE_H - 46;
+    doc.rect(0, y, PAGE_W, 46, C.white);
+    drawStripe(doc, y, 4);
+
+    doc.text(s.shopName || 'TOPMAN LAUNDRY', M, y + 20, { size: 9.5, bold: true, color: C.ink });
+    doc.text(doc.fit(s.address || 'Laundry & Dry Cleaning', CW - 150, 7.2, false), M, y + 33, { size: 7.2, color: C.inkSoft });
+
+    doc.text((s.phone ? s.phone + '   ·   ' : '') + 'Page ' + pageNo + ' / ' + totalPages,
+      PAGE_W - M, y + 20, { size: 8, color: C.inkSoft, align: 'right' });
+    doc.line(M, y + 40, PAGE_W - M, y + 40, C.line, 0.6);
   }
 
   function statusOf(order) {
     var due = Number(order.due) || 0, paid = Number(order.paid) || 0;
-    if (due <= 0.009) return { key: 'paid', label: 'PAID', color: C.green };
-    if (paid > 0) return { key: 'partial', label: 'PARTLY PAID', color: C.amber };
-    return { key: 'unpaid', label: 'UNPAID', color: C.red };
+    if (due <= 0.009) return { key: 'paid', label: 'PAID', color: C.green, bg: C.greenBg };
+    if (paid > 0) return { key: 'partial', label: 'PARTLY PAID', color: C.amber, bg: C.amberBg };
+    return { key: 'unpaid', label: 'UNPAID', color: C.red, bg: C.redBg };
   }
 
   function build(order, customer, settings) {
@@ -329,70 +475,78 @@
     }, 0);
     var status = statusOf(o);
     var delType = (o.deliveryType === 'folder' || o.deliveryType === 'fold')
-      ? { label: 'FOLD / SHOPPER', icon: 'FOLD' }
-      : { label: 'HANGER', icon: 'HANG' };
+      ? { label: 'FOLD / SHOPPER' }
+      : { label: 'HANGER' };
 
-    renderPageHeader(doc, s, true);
+    var headerH = renderPageHeader(doc, s, true);
 
-    /* ---------- invoice title row ---------- */
-    var y = 146;
-    doc.text('SALES INVOICE', M, y, { size: 16, bold: true, color: C.brand, tracking: 0.9 });
-    doc.text('Invoice #: ' + invoiceNo, PAGE_W - M, y - 1, { size: 12, bold: true, color: C.ink, align: 'right' });
-    doc.text('Date: ' + shortDate(o.createdAt), PAGE_W - M, y + 14, { size: 9, color: C.inkSoft, align: 'right' });
-    doc.line(M, y + 14, PAGE_W - M, y + 14, C.line, 1);
+    /* ---------- title row ---------- */
+    var y = headerH + 40;
+    var titleW = doc.text('INVOICE', M, y, { size: 24, bold: true, color: C.brand, tracking: 1.4 });
 
-    /* ---------- customer + delivery panels ---------- */
-    y = 178;
-    var boxW = (CW - 12) / 2, boxH = 66;
-    /* Bill To */
-    doc.rect(M, y, boxW, boxH, C.panel, 6);
-    doc.rect(M, y, 4, boxH, C.brand, 2);
-    doc.text('BILL TO', M + 14, y + 16, { size: 8, bold: true, color: C.brand });
-    doc.text(doc.fit(c.name || 'Walk-in Customer', boxW - 30, 12.5, true), M + 14, y + 32, { size: 12.5, bold: true, color: C.ink });
-    doc.text(doc.fit(c.phone || '', boxW - 30, 9, false), M + 14, y + 46, { size: 9, color: C.inkSoft });
-    doc.text(doc.fit(c.address || '', boxW - 30, 8.5, false), M + 14, y + 58, { size: 8.5, color: C.inkSoft });
+    /* status pill — title ke saath inline (overlap nahi) */
+    var pillW = 92, pillH = 21;
+    var px = M + titleW + 18;
+    doc.rect(px, y - 15, pillW, pillH, status.bg, 11);
+    doc.rect(px, y - 15, 4, pillH, status.color, 2);
+    doc.text(status.label, px + pillW / 2 + 2, y, { size: 8.6, bold: true, color: status.color, align: 'center', tracking: 0.6 });
 
-    /* Delivery panel */
-    var bx = M + boxW + 12;
-    doc.rect(bx, y, boxW, boxH, C.panel, 6);
-    doc.rect(bx, y, 4, boxH, C.teal, 2);
-    doc.text('DELIVERY', bx + 14, y + 16, { size: 8, bold: true, color: C.teal });
-    doc.text('Expected: ' + prettyDate(o.deliveryDate), bx + 14, y + 32, { size: 10.5, bold: true, color: C.ink });
-    doc.text('Packaging: ' + delType.label, bx + 14, y + 46, { size: 9, color: C.inkSoft });
-    doc.text('Served by: ' + (o.cashierName || s.cashierName || 'Counter'), bx + 14, y + 58, { size: 8.5, color: C.inkSoft });
+    doc.text(invoiceNo, PAGE_W - M, y - 2, { size: 13, bold: true, color: C.ink, align: 'right' });
+    doc.text('Date: ' + shortDate(o.createdAt), PAGE_W - M, y + 11, { size: 8.5, color: C.inkSoft, align: 'right' });
 
-    /* ---------- pieces + payment badges ---------- */
-    y = 256;
-    var badgeW = (CW - 24) / 3;
-    /* pieces */
-    doc.rect(M, y, badgeW, 52, C.panel, 6);
-    doc.text('TOTAL PIECES', M + badgeW / 2, y + 16, { size: 8, bold: true, color: C.inkSoft, align: 'center' });
-    doc.text(String(totalPcs), M + badgeW / 2, y + 40, { size: 21, bold: true, color: C.brand, align: 'center' });
-    /* items */
-    doc.rect(M + badgeW + 12, y, badgeW, 52, C.panel, 6);
-    doc.text('ITEMS', M + badgeW * 1.5 + 12, y + 16, { size: 8, bold: true, color: C.inkSoft, align: 'center' });
-    doc.text(String(items.length), M + badgeW * 1.5 + 12, y + 40, { size: 21, bold: true, color: C.brand, align: 'center' });
-    /* status */
-    var sx = M + (badgeW + 12) * 2;
-    doc.rect(sx, y, badgeW, 52, status.color, 6);
-    doc.text('PAYMENT STATUS', sx + badgeW / 2, y + 16, { size: 8, bold: true, color: C.white, align: 'center' });
-    doc.text(status.label, sx + badgeW / 2, y + 39, { size: 14, bold: true, color: C.white, align: 'center' });
+    /* ---------- customer + delivery cards ---------- */
+    y = headerH + 74;
+    var gap = 12;
+    var boxW = (CW - gap) / 2, boxH = 74;
+
+    doc.rect(M, y, boxW, boxH, C.panel, 10);
+    doc.strokeRect(M, y, boxW, boxH, C.panelLine, 0.8, 10);
+    doc.rect(M + 12, y + 14, 3, boxH - 28, C.violet, 1.5);
+    doc.text('BILL TO', M + 22, y + 18, { size: 7.5, bold: true, color: C.brand2, tracking: 1 });
+    doc.text(doc.fit(c.name || 'Walk-in Customer', boxW - 40, 12, true), M + 22, y + 36, { size: 12, bold: true, color: C.ink });
+    doc.text(doc.fit(c.phone || '', boxW - 40, 9, false), M + 22, y + 50, { size: 9, color: C.inkSoft });
+    doc.text(doc.fit(c.address || '', boxW - 40, 8.2, false), M + 22, y + 63, { size: 8.2, color: C.inkSoft });
+
+    var bx = M + boxW + gap;
+    doc.rect(bx, y, boxW, boxH, C.panel, 10);
+    doc.strokeRect(bx, y, boxW, boxH, C.panelLine, 0.8, 10);
+    doc.rect(bx + 12, y + 14, 3, boxH - 28, C.teal, 1.5);
+    doc.text('DELIVERY', bx + 22, y + 18, { size: 7.5, bold: true, color: C.teal, tracking: 1 });
+    doc.text('Expected: ' + prettyDate(o.deliveryDate), bx + 22, y + 36, { size: 10.5, bold: true, color: C.ink });
+    doc.text('Packaging: ' + delType.label, bx + 22, y + 50, { size: 8.6, color: C.inkSoft });
+    doc.text('Served by: ' + (o.cashierName || s.cashierName || 'Counter'), bx + 22, y + 63, { size: 8.2, color: C.inkSoft });
+
+    /* ---------- stat chips ---------- */
+    y += boxH + 14;
+    var chipGap = 10, chipW = (CW - chipGap * 2) / 3, chipH = 58;
+    var chips = [
+      { label: 'TOTAL PIECES', value: String(totalPcs), color: C.brand2, bg: C.panel, valueSize: 19 },
+      { label: 'ITEMS', value: String(items.length), color: C.teal, bg: C.panel, valueSize: 19 },
+      { label: 'AMOUNT DUE', value: money(o.due), color: Number(o.due) > 0 ? C.red : C.green, bg: Number(o.due) > 0 ? C.redBg : C.greenBg, valueSize: 13 }
+    ];
+    for (var ci = 0; ci < chips.length; ci++) {
+      var ch = chips[ci], cx = M + (chipW + chipGap) * ci;
+      doc.rect(cx, y, chipW, chipH, ch.bg, 10);
+      doc.strokeRect(cx, y, chipW, chipH, C.panelLine, 0.7, 10);
+      doc.text(ch.label, cx + chipW / 2, y + 19, { size: 7.2, bold: true, color: C.inkSoft, align: 'center', tracking: 0.8 });
+      doc.text(ch.value, cx + chipW / 2, y + 43, { size: ch.valueSize, bold: true, color: ch.color, align: 'center' });
+    }
 
     /* ---------- items table ---------- */
-    var colX = { no: M + 6, name: M + 30, qty: M + 300, pcs: M + 350, rate: M + 430, amt: PAGE_W - M - 8 };
-    var rowY = 330;
-    var ROW_H = 21, MAX_ROWS = 15;
+    var colX = { no: M + 8, name: M + 34, qty: M + 316, pcs: M + 366, rate: M + 458, amt: PAGE_W - M - 10 };
+    var rowY = y + chipH + 24;
+    var ROW_H = 24, MAX_ROWS = 13;
     var pageNo = 1;
 
     function tableHead(atY) {
-      doc.rect(M, atY, CW, 24, C.brand, 4);
-      doc.text('#', colX.no, atY + 16, { size: 8, bold: true, color: C.white });
-      doc.text('DESCRIPTION', colX.name, atY + 16, { size: 8, bold: true, color: C.white });
-      doc.text('QTY', colX.qty, atY + 16, { size: 8, bold: true, color: C.white, align: 'right' });
-      doc.text('PCS', colX.pcs, atY + 16, { size: 8, bold: true, color: C.white, align: 'right' });
-      doc.text('RATE', colX.rate, atY + 16, { size: 8, bold: true, color: C.white, align: 'right' });
-      doc.text('AMOUNT', colX.amt, atY + 16, { size: 8, bold: true, color: C.white, align: 'right' });
-      return atY + 24;
+      doc.rect(M, atY, CW, 25, C.brand, 6);
+      doc.text('#', colX.no, atY + 16, { size: 7.5, bold: true, color: C.white });
+      doc.text('DESCRIPTION', colX.name, atY + 16, { size: 7.5, bold: true, color: C.white, tracking: 0.6 });
+      doc.text('QTY', colX.qty, atY + 16, { size: 7.5, bold: true, color: C.white, align: 'right' });
+      doc.text('PCS', colX.pcs, atY + 16, { size: 7.5, bold: true, color: C.white, align: 'right' });
+      doc.text('RATE', colX.rate, atY + 16, { size: 7.5, bold: true, color: C.white, align: 'right' });
+      doc.text('AMOUNT', colX.amt, atY + 16, { size: 7.5, bold: true, color: C.white, align: 'right' });
+      return atY + 25;
     }
 
     rowY = tableHead(rowY);
@@ -403,72 +557,108 @@
       var linePcs = (Number(it.qty) || 0) * pcsEach;
 
       if (i > 0 && i % MAX_ROWS === 0) {
-        /* new page */
-        renderPageFooter(doc, s, pageNo, 2);
+        renderPageFooter(doc, s, pageNo, '…');
         doc.newPage();
         pageNo++;
-        renderPageHeader(doc, s, false);
-        doc.text('SALES INVOICE (continued)', M, 146, { size: 12, bold: true, color: C.brand });
-        doc.text(invoiceNo, PAGE_W - M, 146, { size: 10, bold: true, color: C.ink, align: 'right' });
-        rowY = tableHead(162);
+        var hh = renderPageHeader(doc, s, false);
+        doc.text('INVOICE ' + invoiceNo + ' (continued)', M, hh + 26, { size: 10, bold: true, color: C.brand });
+        rowY = tableHead(hh + 40);
       }
 
       var idx = i % MAX_ROWS;
       if (idx % 2 === 1) doc.rect(M, rowY, CW, ROW_H, C.tint);
-      doc.text(String(i + 1), colX.no, rowY + 14, { size: 8.5, color: C.inkSoft });
-      doc.text(doc.fit(it.name || 'Item', 255, 9.5, true), colX.name, rowY + 14, { size: 9.5, bold: true, color: C.ink });
-      doc.text(num(it.qty), colX.qty, rowY + 14, { size: 9.5, color: C.ink, align: 'right' });
-      doc.text(pcsEach > 1 ? String(linePcs) : '-', colX.pcs, rowY + 14, { size: 9.5, bold: pcsEach > 1, color: pcsEach > 1 ? C.teal : C.inkSoft, align: 'right' });
-      doc.text(money(it.price), colX.rate, rowY + 14, { size: 9.5, color: C.ink, align: 'right' });
-      doc.text(money((Number(it.qty) || 0) * (Number(it.price) || 0)), colX.amt, rowY + 14, { size: 9.5, bold: true, color: C.ink, align: 'right' });
-      doc.line(M, rowY + ROW_H, PAGE_W - M, rowY + ROW_H, C.line, 0.5);
+      doc.text(String(i + 1), colX.no, rowY + 16, { size: 8.5, color: C.inkSoft });
+      doc.text(doc.fit(it.name || 'Item', 265, 9.5, true), colX.name, rowY + 16, { size: 9.5, bold: true, color: C.ink });
+      doc.text(num(it.qty), colX.qty, rowY + 16, { size: 9.5, color: C.ink, align: 'right' });
+      doc.text(pcsEach > 1 ? String(linePcs) : '-', colX.pcs, rowY + 16, { size: 9.5, bold: pcsEach > 1, color: pcsEach > 1 ? C.teal : C.inkSoft, align: 'right' });
+      doc.text(money(it.price), colX.rate, rowY + 16, { size: 9.5, color: C.ink, align: 'right' });
+      doc.text(money((Number(it.qty) || 0) * (Number(it.price) || 0)), colX.amt, rowY + 16, { size: 9.5, bold: true, color: C.ink, align: 'right' });
+      if (idx === MAX_ROWS - 1 || i === items.length - 1) doc.line(M, rowY + ROW_H, PAGE_W - M, rowY + ROW_H, C.line, 0.8);
       rowY += ROW_H;
     }
 
-    /* pieces note under table */
-    rowY += 8;
-    doc.text('Pieces counted as Qty x Pcs/unit  (e.g. 2pc Suit x 2 = 4 pcs)', M, rowY + 6, { size: 7.5, color: C.inkSoft });
+    if (totalPcs > items.length) {
+      rowY += 6;
+      doc.text('Pieces counted as Qty x Pcs/unit  (e.g. 2pc Suit x 2 = 4 pcs)', M, rowY + 6, { size: 7.2, color: C.inkSoft });
+      rowY += 10;
+    }
 
-    /* ---------- totals ---------- */
-    var tx = PAGE_W - M - 250, tyy = rowY + 22;
+    /* ---------- totals panel ---------- */
+    var panelW = 262;
+    var tx = PAGE_W - M - panelW;
+    var tyy = rowY + 22;
+    var leftX = M;
+
+    doc.rect(tx, tyy - 14, panelW, 10, [1, 1, 1]);   /* anchor */
     function tRow(label, value, opt) {
       opt = opt || {};
-      doc.text(label, tx, tyy, { size: 9.5, color: opt.color || C.inkSoft });
-      doc.text(value, PAGE_W - M, tyy, { size: opt.big ? 11 : 9.5, bold: !!opt.bold, color: opt.color || C.ink, align: 'right' });
-      tyy += opt.gap || 16;
+      doc.text(label, tx + 4, tyy, { size: 9, color: opt.color || C.inkSoft });
+      doc.text(value, PAGE_W - M - 4, tyy, { size: opt.big ? 11 : 9, bold: !!opt.bold, color: opt.color || C.ink, align: 'right' });
+      tyy += opt.gap || 17;
     }
+    doc.rect(tx, tyy - 16, panelW, 0.8, C.line);
     tRow('Subtotal', money(o.subtotal != null ? o.subtotal : items.reduce(function (a, b) { return a + (b.qty || 0) * (b.price || 0); }, 0)));
     if (Number(o.discount) > 0) tRow('Discount', '- ' + money(o.discount), { color: C.green });
     if (Number(o.tax) > 0) tRow('Tax', money(o.tax));
     if (Number(o.pickupDeliveryCharges) > 0) tRow('Pick Up & Delivery', money(o.pickupDeliveryCharges));
-    tyy += 2;
-    doc.line(tx, tyy - 8, PAGE_W - M, tyy - 8, C.line, 1);
 
-    /* grand total bar */
-    doc.rect(tx, tyy - 2, 250, 30, C.brand, 5);
-    doc.text('TOTAL', tx + 12, tyy + 17, { size: 11, bold: true, color: C.white, tracking: 1 });
-    doc.text(money(o.total), PAGE_W - M - 10, tyy + 18, { size: 13, bold: true, color: C.white, align: 'right' });
+    tyy += 3;
+    doc.rect(tx, tyy - 6, panelW, 30, C.brand, 8);
+    doc.text('TOTAL', tx + 14, tyy + 13, { size: 10.5, bold: true, color: C.white, tracking: 1.1 });
+    doc.text(money(o.total), PAGE_W - M - 14, tyy + 14, { size: 13.5, bold: true, color: C.white, align: 'right' });
     tyy += 42;
 
     tRow('Amount Paid', money(o.paid));
-    doc.line(tx, tyy - 10, PAGE_W - M, tyy - 10, C.line, 0.5);
-    tRow('Balance Due', money(o.due), { bold: true, big: true, color: Number(o.due) > 0 ? C.red : C.green, gap: 20 });
+    doc.rect(tx, tyy - 11, panelW, 0.8, C.line);
+    tRow('Balance Due', money(o.due), { bold: true, big: true, color: Number(o.due) > 0 ? C.red : C.green, gap: 22 });
 
-    /* ---------- notes / terms ---------- */
-    var ny = Math.max(tyy + 6, rowY + 150);
-    if (Number(o.due) > 0) {
-      doc.rect(M, ny, CW, 34, [0.996, 0.953, 0.898], 5);
-      doc.rect(M, ny, 4, 34, C.amber, 2);
-      doc.text('Balance of ' + money(o.due) + ' is due at the time of delivery. Please bring this invoice.',
-        M + 14, ny + 21, { size: 9, bold: true, color: [0.569, 0.353, 0.043] });
-      ny += 44;
+    /* ---------- left side: due note + terms (totals panel se alag) ---------- */
+    var noteW = Math.max(150, tx - M - 16);
+    var ny = rowY + 22;
+    var noteLine1 = Number(o.due) > 0 ? 'Payment pending' : 'Payment complete';
+    var noteBody = Number(o.due) > 0
+      ? money(o.due) + ' is due at the time of delivery. Please bring this invoice.'
+      : 'Thank you! No balance is outstanding on this invoice.';
+    var noteCols = Number(o.due) > 0
+      ? { bg: C.amberBg, bar: C.amber, ink: [0.478, 0.298, 0.020] }
+      : { bg: C.greenBg, bar: C.green, ink: [0.055, 0.400, 0.220] };
+    var bodyLines = doc.wrap(noteBody, noteW - 26, 8, true).slice(0, 2);
+    var nh = 22 + bodyLines.length * 11;
+    doc.rect(leftX, ny, noteW, nh, noteCols.bg, 8);
+    doc.rect(leftX, ny, 4, nh, noteCols.bar, 2);
+    doc.text(noteLine1, leftX + 12, ny + 14, { size: 7.8, bold: true, color: noteCols.bar, tracking: 0.4 });
+    for (var bi = 0; bi < bodyLines.length; bi++) {
+      doc.text(bodyLines[bi], leftX + 12, ny + 25 + bi * 10.5, { size: 8, bold: true, color: noteCols.ink });
     }
+    ny += nh + 12;
+
     if (s.invoiceTerms && s.invoiceShowTerms) {
-      var tl = doc.wrap(s.invoiceTerms, CW - 20, 7.5, false).slice(0, 3);
-      doc.text('TERMS & CONDITIONS', M, ny + 6, { size: 7.5, bold: true, color: C.inkSoft });
+      var tl = doc.wrap(s.invoiceTerms, noteW, 7.2, false).slice(0, 3);
+      doc.text('TERMS & CONDITIONS', leftX, ny + 8, { size: 7.2, bold: true, color: C.inkSoft, tracking: 0.6 });
       for (var k = 0; k < tl.length; k++) {
-        doc.text('- ' + tl[k], M, ny + 20 + k * 10, { size: 7.5, color: C.inkSoft });
+        doc.text('- ' + tl[k], leftX, ny + 21 + k * 9.5, { size: 7.2, color: C.inkSoft });
       }
+    }
+
+    /* ---------- bottom brand banner (page ko bharta hai + kaam ki info) ---------- */
+    var bannerH = 64;
+    var bannerY = PAGE_H - 46 - bannerH - 14;
+    var contentEnd = Math.max(ny + 8, tyy + 4);
+    if (bannerY > contentEnd + 10) {
+      doc.rect(M, bannerY, CW, bannerH, C.panel, 12);
+      doc.strokeRect(M, bannerY, CW, bannerH, C.panelLine, 0.8, 12);
+      /* chhoti brand stripe card ke ooper */
+      var cols = STRIPE(), segW = CW / cols.length;
+      for (var si = 0; si < cols.length; si++) doc.rect(M + si * segW, bannerY, segW + 0.4, 3, cols[si]);
+
+      doc.text('NEED HELP WITH YOUR ORDER?', M + 18, bannerY + 22, { size: 7.2, bold: true, color: C.inkSoft, tracking: 0.9 });
+      doc.text('Call / WhatsApp ' + (s.phone || ''), M + 18, bannerY + 40, { size: 12, bold: true, color: C.brand });
+      doc.text('Quote your invoice number: ' + invoiceNo, M + 18, bannerY + 53, { size: 7.5, color: C.inkSoft });
+
+      var rx2 = PAGE_W - M - 18;
+      doc.text('Thank you for your business!', rx2, bannerY + 24, { size: 10, bold: true, color: C.brand, align: 'right' });
+      doc.text(doc.fit(s.tagline || 'Laundry & Dry Cleaning', 210, 8, false), rx2, bannerY + 38, { size: 8, color: C.inkSoft, align: 'right' });
+      doc.text('Keep this invoice for collection.', rx2, bannerY + 51, { size: 7.5, color: C.inkSoft, align: 'right' });
     }
 
     renderPageFooter(doc, s, pageNo, pageNo);
@@ -508,14 +698,16 @@
 
   /* ---------- Web Share (real attachment on mobile) ---------- */
   function share(order, customer, settings, text) {
-    var out = build(order, customer, settings);
-    if (!canShareFiles()) return Promise.resolve(false);
-    var file = new File([out.blob], out.filename, { type: 'application/pdf' });
-    return navigator.share({
-      files: [file],
-      title: out.filename,
-      text: text || ('Invoice ' + (order.invoiceNo ? 'INV-' + order.invoiceNo : '') + ' - ' + (settings.shopName || 'Mr Laundry'))
-    }).then(function () { return true; }).catch(function () { return false; });
+    return ensureLogo(settings).catch(function () { return null; }).then(function () {
+      var out = build(order, customer, settings);
+      if (!canShareFiles()) return false;
+      var file = new File([out.blob], out.filename, { type: 'application/pdf' });
+      return navigator.share({
+        files: [file],
+        title: out.filename,
+        text: text || ('Invoice ' + (order.invoiceNo ? 'INV-' + order.invoiceNo : '') + ' - ' + (settings.shopName || 'TOPMAN LAUNDRY'))
+      }).then(function () { return true; }).catch(function () { return false; });
+    });
   }
 
   window.InvoicePDF = {
@@ -524,7 +716,10 @@
     download: download,
     share: share,
     canShareFiles: canShareFiles,
-    _colors: C
+    ensureLogo: ensureLogo,
+    warmLogo: warmLogo,
+    _colors: C,
+    _logoReady: function () { return !!getLogo(); }
   };
 
 })();

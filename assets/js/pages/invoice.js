@@ -445,9 +445,13 @@ function pdfModuleReady() {
   return (typeof InvoicePDF !== 'undefined' && InvoicePDF && typeof InvoicePDF.build === 'function');
 }
 
-function downloadInvoicePDF(o, c, s) {
+async function downloadInvoicePDF(o, c, s) {
   if (!pdfModuleReady()) { toast('PDF module load nahi hua — page refresh (Ctrl+F5) karein', 'error'); return; }
   try {
+    /* brand logo PDF ke andar embed hone se pehle ready karo */
+    if (typeof InvoicePDF.ensureLogo === 'function') {
+      try { await InvoicePDF.ensureLogo(s); } catch (e) {}
+    }
     const name = InvoicePDF.download(o, c, s);
     toast('PDF download: ' + name, 'success');
   } catch (e) {
@@ -459,9 +463,12 @@ function downloadInvoicePDF(o, c, s) {
 function shareInvoicePDF(o, c, s, phone, text) {
   if (!pdfModuleReady()) { toast('PDF module load nahi hua — page refresh (Ctrl+F5) karein', 'error'); return; }
 
-  const openWhatsAppWithFile = (claimAttached) => {
+  const openWhatsAppWithFile = async (claimAttached) => {
     let name = '';
-    try { name = InvoicePDF.download(o, c, s); } catch (e) { console.error(e); }
+    try {
+      if (typeof InvoicePDF.ensureLogo === 'function') { try { await InvoicePDF.ensureLogo(s); } catch (e) {} }
+      name = InvoicePDF.download(o, c, s);
+    } catch (e) { console.error(e); }
     const line = claimAttached
       ? '\n\n📄 Colour invoice PDF bhi saath bheji gayi hai.'
       : '\n\n📄 Colour invoice PDF alag file mein bheji ja rahi hai — file: ' + name;
@@ -470,7 +477,7 @@ function shareInvoicePDF(o, c, s, phone, text) {
   };
 
   if (InvoicePDF.canShareFiles()) {
-    InvoicePDF.share(o, c, s, text)
+    InvoicePDF.share(o, c, s, text)   /* share() khud logo ready karta hai */
       .then(ok => {
         if (ok) toast('PDF ke saath WhatsApp share ho gaya ✅', 'success');
         else openWhatsAppWithFile(false);   /* user ne share cancel kiya / fail */

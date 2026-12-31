@@ -231,7 +231,29 @@ function openMessageDialog(customerId, orderId) {
 /* ============================================================
    3. DOWNLOAD INVOICE AS PDF (uses browser print → save as PDF)
    ============================================================ */
-function downloadInvoicePDF(orderId) {
+/* Portal se invoice PDF download — main app jaisa hi branded PDF.
+   Agar PDF module load na ho (purana cache) to purana print-HTML fallback. */
+async function downloadInvoicePDF(orderId) {
+  const o = DB.get('orders', orderId);
+  if (!o) return;
+  const c = DB.get('customers', o.customerId) || {};
+  const s = DB.settings();
+
+  if (typeof InvoicePDF !== 'undefined' && InvoicePDF && typeof InvoicePDF.build === 'function') {
+    try {
+      if (typeof InvoicePDF.ensureLogo === 'function') {
+        try { await InvoicePDF.ensureLogo(s); } catch (e) {}
+      }
+      InvoicePDF.download(o, c, s);
+      return;
+    } catch (e) {
+      console.error('[Portal] branded PDF failed, legacy print fallback', e);
+    }
+  }
+  return legacyInvoicePrintHTML(orderId);
+}
+
+function legacyInvoicePrintHTML(orderId) {
   const o = DB.get('orders', orderId);
   if (!o) return;
   const c = DB.get('customers', o.customerId) || {};

@@ -174,7 +174,18 @@ const app = {
 
 
 // Boot
+/* Invoice PDF ke liye brand logo pehle se taiyar rakho (canvas → JPEG cache).
+   Is se pehli dafa PDF bhejte waqt bhi logo andar hota hai. */
+function warmInvoiceLogo() {
+  try {
+    if (typeof InvoicePDF !== 'undefined' && InvoicePDF && typeof InvoicePDF.warmLogo === 'function') {
+      InvoicePDF.warmLogo(DB.settings());
+    }
+  } catch (e) {}
+}
+
 window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(warmInvoiceLogo, 800);
   const saved = localStorage.getItem('mrLaundryTheme') || 'light';
   document.documentElement.dataset.theme = saved;
 
